@@ -1,0 +1,277 @@
+use crate::{
+    Core, changed,
+    model::*,
+    providers::{Failure, Provider, Read},
+};
+use tauri::{AppHandle, Manager};
+use tauri_plugin_notification::NotificationExt;
+use tokio::time::{Duration, timeout};
+use windows_sys::Win32::Networking::WinInet::InternetGetConnectedState;
+
+fn offline() -> bool {
+    let mut flags = 0;
+    unsafe { InternetGetConnectedState(&mut flags, 0) == 0 }
+}
+fn backoff(failures: u32, err: Failure) -> i64 {
+    let base = (30_i64 << failures.min(7)).min(3600);
+    match err {
+        Failure::Limit(d) => base.max(d),
+        Failure::Offline => 30,
+        _ => base,
+    }
+}
+fn alert(s: &Settings, a: &mut Account, kind: &str) -> bool {
+    let ts = now();
+    if !s.alerts.iter().any(|k| k == kind) || ts - a.notified.get(kind).copied().unwrap_or(0) < 900
+    {
+        return false;
+    }
+    a.notified.insert(kind.into(), ts);
+    true
+}
+fn event(a: &Account, s: &Settings, snap: &Snapshot) -> Option<&'static str> {
+    let mut reset = false;
+    let mut low = false;
+    for m in snap.metrics.iter().filter(|m| m.unit == "%") {
+        let old = a.last.as_ref().and_then(|last| {
+            last.metrics
+                .iter()
+                .find(|x| x.unit == m.unit && x.bucket == m.bucket && x.period == m.period)
+        });
+        let crossed = |v: u8| m.value < u64::from(v) && old.is_none_or(|o| o.value >= u64::from(v));
+        if crossed(s.critical) {
+            return Some("Critical");
+        }
+        low |= crossed(s.low);
+        reset |=
+            old.is_some_and(|o| o.reset.is_some_and(|r| r <= snap.retrieved) && m.reset > o.reset);
+    }
+    if low {
+        Some("Low")
+    } else if reset {
+        Some("Reset")
+    } else {
+        None
+    }
+}
+async fn timed<T>(duration: Duration, f: impl std::future::Future<Output = Read<T>>) -> Read<T> {
+    timeout(duration, f).await.unwrap_or(Err(Failure::Timeout))
+}
+pub fn refresh(app: &AppHandle, target: Option<&str>, authorize: bool) {
+    let _ = schedule(app, target, authorize, false);
+}
+pub fn schedule(app: &AppHandle, target: Option<&str>, authorize: bool, auto: bool) -> Result<()> {
+    let core = app.state::<Core>();
+    let mut jobs = core.jobs.lock().unwrap();
+    let mut db = core.db.lock().unwrap();
+    let s = db.settings.clone();
+    if auto && !s.auto {
+        return Ok(());
+    }
+    let mut started = false;
+    for account in &mut db.accounts {
+        if target.is_some_and(|x| x != account.id) || !authorize && !account.enabled {
+            continue;
+        }
+        if jobs.contains_key(&account.id) || matches!(account.status.as_str(), "Synchronizing") {
+            if target.is_some() {
+                return Err("Sync already running.");
+            }
+            continue;
+        }
+        if auto && account.next > now() {
+            continue;
+        }
+        if !auto
+            && account.next > now()
+            && (account.failures > 0 && account.status != AUTH
+                || account
+                    .last
+                    .as_ref()
+                    .is_some_and(|l| now() - l.retrieved < 15))
+            && !authorize
+        {
+            if target.is_some() {
+                return Err("Refresh is cooling down. Try again later.");
+            }
+            continue;
+        }
+        if authorize
+            && account.failures > 0
+            && account.next > now()
+            && account.message.contains("throttled")
+        {
+            return Err("Provider cooldown still active.");
+        }
+        let provider = Provider::get(&account.provider)?;
+        let a = account.clone();
+        account.status = "Synchronizing".into();
+        account.message = String::new();
+        if let Some(snap) = &mut account.last {
+            snap.freshness = "Cached".into()
+        }
+        let h = app.clone();
+        let config = s.clone();
+        let handle = tauri::async_runtime::spawn(async move {
+            let c = h.state::<Core>();
+            let Ok(_permit) = c.slots.acquire().await else {
+                return;
+            };
+            let _browser = if authorize && a.provider == "codex" {
+                Some(c.login.lock().await)
+            } else {
+                None
+            };
+            let outcome = if config.pause_offline && offline() {
+                Err(Failure::Offline)
+            } else {
+                let seconds = if authorize && a.provider == "codex" {
+                    180
+                } else {
+                    25
+                };
+                timed(
+                    Duration::from_secs(seconds),
+                    provider.read(&h, &c.dir, &a, &config, authorize),
+                )
+                .await
+            };
+            finish(&h, &a, authorize, outcome)
+        });
+        jobs.insert(account.id.clone(), handle);
+        started = true;
+    }
+    drop(db);
+    drop(jobs);
+    if started {
+        changed(app)
+    }
+    Ok(())
+}
+fn finish(app: &AppHandle, prior: &Account, authorize: bool, outcome: Read<(String, Snapshot)>) {
+    let core = app.state::<Core>();
+    let mut jobs = core.jobs.lock().unwrap();
+    if jobs.remove(&prior.id).is_none() {
+        return;
+    }
+    let mut db = core.db.lock().unwrap();
+    let s = db.settings.clone();
+    let outcome = outcome.and_then(|(identity, snap)| {
+        if db
+            .accounts
+            .iter()
+            .any(|b| b.id != prior.id && b.provider == prior.provider && b.identity == identity)
+        {
+            Err(Failure::Duplicate)
+        } else {
+            Ok((identity, snap))
+        }
+    });
+    let Ok(a) = db.edit(&prior.id) else { return };
+    let mut sample = None;
+    let kind = match outcome {
+        Ok((identity, snap)) => {
+            let kind = event(a, &s, &snap);
+            a.status = "Connected".into();
+            a.message.clear();
+            a.enabled = true;
+            a.identity = identity;
+            a.next = now() + s.interval_for(&a.provider);
+            a.failures = 0;
+            a.last = Some(snap.clone());
+            sample = Some(snap);
+            kind
+        }
+        Err(err) => {
+            let (state, msg) = err.public();
+            a.status = state.into();
+            a.message = msg.into();
+            a.enabled = state != AUTH
+                && (prior.enabled
+                    || authorize
+                        && !matches!(
+                            err,
+                            Failure::MissingCli | Failure::Secure | Failure::Timeout
+                        ));
+            a.failures = a.failures.saturating_add(1);
+            a.next = now().saturating_add(backoff(a.failures, err));
+            if let Some(last) = &mut a.last {
+                last.freshness = "Stale".into()
+            }
+            Some(if state == AUTH {
+                "Authorization"
+            } else {
+                "Failure"
+            })
+        }
+    };
+    let notice = kind.filter(|k| alert(&s, a, k));
+    if db.persist(sample.as_ref()).is_err()
+        && let Ok(a) = db.edit(&prior.id)
+    {
+        a.status = "Error".into();
+        a.message = DB.into()
+    }
+    drop(db);
+    drop(jobs);
+    if let Some(kind) = notice {
+        let message = match kind {
+            "Critical" => "Critical remaining allowance",
+            "Low" => "Low remaining allowance",
+            "Reset" => "Allowance window reset",
+            "Authorization" => "Reconnect an account",
+            _ => "Account refresh failed",
+        };
+        let _ = app
+            .notification()
+            .builder()
+            .title("DevMonitor")
+            .body(message)
+            .show();
+    }
+    changed(app);
+}
+pub fn start(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let mut check = 0;
+        loop {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            let Some(c) = app.try_state::<Core>() else {
+                break;
+            };
+            if c.slots.is_closed() {
+                break;
+            }
+            let _ = schedule(&app, None, false, true);
+            check += 1;
+            if check % 12 == 0
+                && crate::window::main_window(&app)
+                    .is_visible()
+                    .unwrap_or(false)
+            {
+                crate::window::settle(&app)
+            }
+        }
+    });
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn retries_and_alert_throttle() {
+        assert_eq!(backoff(1, Failure::Timeout), 60);
+        assert_eq!(backoff(100, Failure::Timeout), 3600);
+        assert_eq!(backoff(2, Failure::Limit(462)), 462);
+        let mut a = Account::new("codex", "a");
+        let mut s = Settings::default();
+        s.alerts.push("Low".into());
+        assert!(alert(&s, &mut a, "Low"));
+        assert!(!alert(&s, &mut a, "Low"));
+        assert!(!alert(&s, &mut a, "Reset"));
+    }
+    #[tokio::test]
+    async fn times_out() {
+        let r = timed::<()>(Duration::from_millis(5), std::future::pending()).await;
+        assert!(matches!(r, Err(Failure::Timeout)))
+    }
+}

@@ -1,39 +1,173 @@
-export type Provider='codex'|'claude'|'claudeCode'|'google'|'github'
-export type Status='Connected'|'Synchronizing'|'Cached'|'Stale'|'Offline'|'Authorization required'|'Unsupported'|'Unavailable'|'Error'
-export interface Capability {id:Provider; name:string; group:string; method:string|null; metrics:string[]; reason:string; minimum:number}
-export interface Metric {kind:string; value:number; unit:string; period:string; reset:number|null; bucket:string}
-export interface Day {date:string;count:number;level:number}
-export interface Activity {repo:string; action:string; date:string; private:boolean}
-export interface Snapshot {provider:Provider;account:string;source:string;quality:'Measured'|'Estimated'|'Manual';retrieved:number;freshness:Status;metrics:Metric[];days:Day[];activity:Activity[]}
-export interface Account {id:string;provider:Provider;name:string;pinned:boolean;hidden:boolean;collapsed:boolean;enabled:boolean;status:Status;message:string;last:Snapshot|null;next:number}
+export type Provider = "codex" | "claude" | "claudeCode" | "google" | "github";
+export type Status =
+  | "Connected"
+  | "Synchronizing"
+  | "Cached"
+  | "Stale"
+  | "Offline"
+  | "Authorization required"
+  | "Unsupported"
+  | "Unavailable"
+  | "Error";
+export interface Capability {
+  id: Provider;
+  name: string;
+  group: string;
+  method: string | null;
+  metrics: string[];
+  reason: string;
+  minimum: number;
+}
+export interface Metric {
+  kind: string;
+  value: number;
+  unit: string;
+  period: string;
+  reset: number | null;
+  bucket: string;
+}
+export interface Day {
+  date: string;
+  count: number;
+  level: number;
+}
+export interface Activity {
+  repo: string;
+  action: string;
+  date: string;
+  private: boolean;
+}
+export interface Snapshot {
+  provider: Provider;
+  account: string;
+  source: string;
+  quality: "Measured" | "Estimated" | "Manual";
+  retrieved: number;
+  freshness: Status;
+  metrics: Metric[];
+  days: Day[];
+  activity: Activity[];
+}
+export interface Account {
+  id: string;
+  provider: Provider;
+  name: string;
+  pinned: boolean;
+  hidden: boolean;
+  collapsed: boolean;
+  enabled: boolean;
+  status: Status;
+  message: string;
+  last: Snapshot | null;
+  next: number;
+}
 export interface Settings {
- mode:'Standard'|'Ultra'|'Detailed';theme:'Dark'|'Light'|'System';top:boolean;tray:boolean;startup:boolean;minimized:boolean;monitor:string;opacity:number;dense:boolean;font:number;radius:number;animate:boolean;accent:string;
- interval:number;overrides:Partial<Record<Provider,number>>;auto:boolean;cache:boolean;pauseOffline:boolean;low:number;critical:number;alerts:string[];username:string;weeks:number;heatmap:boolean;privateActivity:boolean;githubCollapsed:boolean;retention:number;fit:boolean;snap:boolean;shortcut:boolean
+  mode: "Standard" | "Ultra" | "Detailed";
+  theme: "Dark" | "Light" | "System";
+  top: boolean;
+  tray: boolean;
+  startup: boolean;
+  minimized: boolean;
+  monitor: string;
+  opacity: number;
+  dense: boolean;
+  font: number;
+  radius: number;
+  animate: boolean;
+  accent: string;
+  interval: number;
+  overrides: Partial<Record<Provider, number>>;
+  auto: boolean;
+  cache: boolean;
+  pauseOffline: boolean;
+  low: number;
+  critical: number;
+  alerts: string[];
+  username: string;
+  weeks: number;
+  heatmap: boolean;
+  privateActivity: boolean;
+  githubCollapsed: boolean;
+  retention: number;
+  fit: boolean;
+  snap: boolean;
+  shortcut: boolean;
 }
-export interface View {settings:Settings; accounts:Account[]; providers:Capability[]; monitors:string[]; location:string;version:string;shortcutReady:boolean;through:boolean}
-export const nowSec=()=>Math.floor(Date.now()/1000)
-export function countdown(reset:number|null,now:number){
- if(reset==null)return 'Unknown'
- const m=Math.ceil((reset-now)/60)
- if(m<=0)return 'Due'
- if(m>=1440)return Math.floor(m/1440)+'d '+Math.floor(m%1440/60)+'h'
- return m>=60?Math.floor(m/60)+'h '+m%60+'m':m+'m'
+export interface View {
+  settings: Settings;
+  accounts: Account[];
+  providers: Capability[];
+  monitors: string[];
+  location: string;
+  version: string;
+  shortcutReady: boolean;
+  through: boolean;
 }
-export function visible(view:View,group:string){
- return view.accounts.filter(a=>a.provider!=='github'&&!a.hidden&&(group==='All'||view.providers.find(p=>p.id===a.provider)?.group===group)).sort((a,b)=>Number(b.pinned)-Number(a.pinned))
+export const nowSec = () => Math.floor(Date.now() / 1000);
+export function countdown(reset: number | null, now: number) {
+  if (reset == null) return "Unknown";
+  const m = Math.ceil((reset - now) / 60);
+  if (m <= 0) return "Due";
+  if (m >= 1440)
+    return Math.floor(m / 1440) + "d " + Math.floor((m % 1440) / 60) + "h";
+  return m >= 60 ? Math.floor(m / 60) + "h " + (m % 60) + "m" : m + "m";
 }
-export function age(t:number,now:number){const s=Math.max(0,now-t);return s<60?'Just now':s<3600?Math.floor(s/60)+'m ago':s<86400?Math.floor(s/3600)+'h ago':Math.floor(s/86400)+'d ago'}
-export function tone(n:number,s:Settings){return n<s.critical?'critical':n<s.low?'warning':'success'}
-export function stamp(t:number){return new Date(t*1000).toLocaleString()}
-export function displayData(a:Account,s:Settings,now:number){
- const expired=a.last?.metrics.some(m=>m.reset!=null&&m.reset<=now)
- const old=a.last&&(a.last.freshness!=='Connected'||expired||now-a.last.retrieved>2*Math.max(a.provider==='github'?300:60,s.overrides[a.provider]||s.interval))
- const status=old&&a.status==='Connected'?'Stale':a.status
- return {status,data:(!old||s.cache)?a.last:null}
+export function visible(view: View, group: string) {
+  return view.accounts
+    .filter(
+      (a) =>
+        a.provider !== "github" &&
+        !a.hidden &&
+        (group === "All" ||
+          view.providers.find((p) => p.id === a.provider)?.group === group),
+    )
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned));
 }
-export function arrange(accounts:Account[],from:string,to:string){
- const ids=accounts.map(a=>a.id)
- if(ids.includes(from)&&ids.includes(to))ids.splice(ids.indexOf(to),0,...ids.splice(ids.indexOf(from),1))
- return ids
+export function age(t: number, now: number) {
+  const s = Math.max(0, now - t);
+  return s < 60
+    ? "Just now"
+    : s < 3600
+      ? Math.floor(s / 60) + "m ago"
+      : s < 86400
+        ? Math.floor(s / 3600) + "h ago"
+        : Math.floor(s / 86400) + "d ago";
 }
-export const compact=(n:number)=>new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(n)
+export function tone(n: number, s: Settings) {
+  return n < s.critical ? "critical" : n < s.low ? "warning" : "success";
+}
+export function stamp(t: number) {
+  return new Date(t * 1000).toLocaleString();
+}
+export function displayData(a: Account, s: Settings, now: number) {
+  const expired = a.last?.metrics.some(
+    (m) => m.reset != null && m.reset <= now,
+  );
+  const old =
+    a.last &&
+    (a.last.freshness !== "Connected" ||
+      expired ||
+      (a.provider === "github" && a.last.days?.at(-1)?.date !== utcDay(now)) ||
+      now - a.last.retrieved >
+        2 *
+          Math.max(
+            a.provider === "github" ? 300 : 60,
+            s.overrides[a.provider] || s.interval,
+          ));
+  const status = old && a.status === "Connected" ? "Stale" : a.status;
+  return { status, data: !old || s.cache ? a.last : null };
+}
+export function utcDay(seconds: number) {
+  return new Date(seconds * 1000).toISOString().slice(0, 10);
+}
+export function arrange(accounts: Account[], from: string, to: string) {
+  const ids = accounts.map((a) => a.id);
+  if (ids.includes(from) && ids.includes(to))
+    ids.splice(ids.indexOf(to), 0, ...ids.splice(ids.indexOf(from), 1));
+  return ids;
+}
+export const compact = (n: number) =>
+  new Intl.NumberFormat("en", {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(n);

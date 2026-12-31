@@ -1,0 +1,19 @@
+# DevMonitor 0.1
+
+Drag the title bar to move the widget. The pin toggles always on top. Drag a border to resize. Turn off Fit height to content under General for manual height. The layout button cycles between standard, ultra and detailed modes. In ultra mode, click a name for details. Click the gear for settings.
+
+## Accounts
+
+Personal and Secondary are shortcuts for creating profiles. Neither indicates a connection. Click one, choose a unique nickname and authorize in the system browser. Requires the official Windows x64 npm Codex CLI and permission to use the account. The first browser login may take up to three minutes. Each DevMonitor profile has a dedicated home. Do not put credentials or config files in these directories. Reconnect checks the profile's existing sign-in. If a different identity is needed, disconnect and create another profile. Multiple live sign-ins are unverified. The active Desktop account is never used as a fallback.
+
+Windows Credential Manager handles GitHub. Create a fine-grained personal access token with only public read access in GitHub settings. Use a short expiration. In Settings → GitHub open Windows Credential Manager, select Windows Credentials and add a generic credential. Use DevMonitor/GitHub as the address, your GitHub login as username and the token as password. Never enter your GitHub account password. Click Connect. Disconnect deletes this dedicated credential. Revoke the token on GitHub to invalidate it. A changed target username clears the previous target's local dashboard and history and requires reconnection.
+
+Calendar dates are UTC. Weeks begin Monday. Current streak can continue through yesterday if today has no contributions. Longest streak is limited to returned dates. GitHub controls visibility of totals. Private activity details are off by default. Recent commits cover the default branches of up to five contributing repositories. PRs and commit groups are samples.
+
+## Readings and recovery
+
+Percentages indicate remaining allowance. Hover over reset text for exact local time. Use the card menu for pin, hide and refresh. Drag within a pin group to reorder. Manage hidden accounts, disconnections and removal under Accounts. A disconnected profile retains its cached history. Removing the profile deletes live database rows. Copies in existing exports and backups must be managed separately.
+
+Refreshes are limited to one per 15 seconds manually and at least 60 seconds automatically, or 300 seconds automatically for GitHub. Errors can extend this. Under Synchronization adjust history retention and cached data visibility. Notifications are optional.
+
+Click the tray icon or press Ctrl + Alt + D to show the window and leave click-through. Tray Exit closes the program. Use About to export numeric history or save and restore the latest local backup. Restore replaces history for matching profiles and most preferences. It cannot restore credentials or deleted accounts. If the database is unreadable, exit and preserve the entire data directory before attempting recovery. Disconnect before uninstalling to remove dedicated credentials.

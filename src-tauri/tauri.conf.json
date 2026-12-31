@@ -20,7 +20,10 @@
         "minHeight": 138,
         "maxWidth": 720,
         "maxHeight": 760,
+        "visible": false,
+        "dragDropEnabled": false,
         "decorations": false,
+        "shadow": false,
         "alwaysOnTop": true,
         "resizable": true,
         "backgroundColor": "#111318"
@@ -46,3 +49,4 @@
     }
   }
 }
+

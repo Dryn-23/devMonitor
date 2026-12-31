@@ -1,0 +1,346 @@
+use super::*;
+use std::{env, fs, os::windows::fs::MetadataExt, path::PathBuf, process::Stdio};
+use tauri_plugin_opener::OpenerExt;
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines},
+    process::{Child, ChildStdout, Command},
+};
+use uuid::Uuid;
+
+fn home(dir: &Path, id: &str) -> Read<PathBuf> {
+    if Uuid::parse_str(id).is_err() || id.len() != 36 {
+        return Err(Failure::Secure);
+    }
+    let base = dir.join("profiles");
+    let path = base.join(id);
+    for p in [dir, &base, &path] {
+        if !p.exists() {
+            fs::create_dir(p).map_err(|_| Failure::Secure)?
+        }
+        let m = p.symlink_metadata().map_err(|_| Failure::Secure)?;
+        if !m.is_dir() || m.file_attributes() & 0x400 != 0 {
+            return Err(Failure::Secure);
+        }
+    }
+    for f in ["auth.json", "config.toml"] {
+        if path.join(f).symlink_metadata().is_ok() {
+            return Err(Failure::Secure);
+        }
+    }
+    Ok(path)
+}
+fn cli() -> Read<PathBuf> {
+    // Never resolve executables from the working directory or execute npm's command wrapper.
+    let roaming = env::var_os("APPDATA").ok_or(Failure::MissingCli)?;
+    let base = PathBuf::from(roaming).join(r"npm\node_modules\@openai");
+    let vendor = r"codex-win32-x64\vendor\x86_64-pc-windows-msvc\bin\codex.exe";
+    [
+        base.join(r"codex\node_modules\@openai").join(vendor),
+        base.join(vendor),
+    ]
+    .into_iter()
+    .find(|p| p.is_absolute() && p.is_file())
+    .ok_or(Failure::MissingCli)
+}
+struct Server {
+    process: Child,
+    lines: Lines<BufReader<ChildStdout>>,
+}
+impl Server {
+    async fn open(dir: &Path, id: &str) -> Read<Self> {
+        let path = home(dir, id)?;
+        let mut cmd = Command::new(cli()?);
+        cmd.env_clear();
+        for k in [
+            "SystemRoot",
+            "WINDIR",
+            "LOCALAPPDATA",
+            "APPDATA",
+            "USERPROFILE",
+            "TEMP",
+            "TMP",
+            "ProgramData",
+            "ProgramFiles",
+            "COMSPEC",
+            "USERNAME",
+            "HOMEDRIVE",
+            "HOMEPATH",
+        ] {
+            if let Some(v) = env::var_os(k) {
+                cmd.env(k, v);
+            }
+        }
+        cmd.env("CODEX_HOME", &path)
+            .env(
+                "PATH",
+                PathBuf::from(env::var_os("SystemRoot").ok_or(Failure::Secure)?).join("System32"),
+            )
+            .current_dir(&path)
+            .args([
+                "app-server",
+                "--stdio",
+                "-c",
+                "cli_auth_credentials_store=\"keyring\"",
+                "-c",
+                "analytics.enabled=false",
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .creation_flags(0x08000000);
+        let mut process = cmd.spawn().map_err(|_| Failure::MissingCli)?;
+        let lines = BufReader::new(process.stdout.take().ok_or(Failure::Unavailable)?).lines();
+        let mut server = Self { process, lines };
+        server.rpc(1,"initialize",json!({"clientInfo":{"name":"devmonitor","title":"DevMonitor","version":env!("CARGO_PKG_VERSION")}})).await?;
+        server.send(json!({"method":"initialized"})).await?;
+        Ok(server)
+    }
+    async fn send(&mut self, v: Value) -> Read<()> {
+        let line = format!("{v}\n");
+        self.process
+            .stdin
+            .as_mut()
+            .ok_or(Failure::Unavailable)?
+            .write_all(line.as_bytes())
+            .await
+            .map_err(|_| Failure::Unavailable)
+    }
+    async fn next(&mut self) -> Read<Value> {
+        let line = self
+            .lines
+            .next_line()
+            .await
+            .map_err(|_| Failure::Unavailable)?
+            .ok_or(Failure::Unavailable)?;
+        serde_json::from_str(&line).map_err(|_| Failure::Invalid)
+    }
+    async fn rpc(&mut self, id: i64, method: &str, params: Value) -> Read<Value> {
+        let mut req = json!({"id":id,"method":method});
+        if !params.is_null() {
+            req["params"] = params;
+        }
+        self.send(req).await?;
+        loop {
+            let v = self.next().await?;
+            if v["id"] != id {
+                continue;
+            }
+            if !v["error"].is_null() {
+                let e = v["error"].to_string().to_ascii_lowercase();
+                return Err(
+                    if e.contains("401")
+                        || e.contains("unauthorized")
+                        || e.contains("not logged")
+                        || e.contains("expired")
+                    {
+                        Failure::Auth
+                    } else if e.contains("429") || e.contains("overload") {
+                        Failure::Limit(120)
+                    } else {
+                        Failure::Unavailable
+                    },
+                );
+            }
+            return v.get("result").cloned().ok_or(Failure::Invalid);
+        }
+    }
+    async fn login(&mut self, app: &AppHandle) -> Read<()> {
+        let start = self
+            .rpc(3, "account/login/start", json!({"type":"chatgpt"}))
+            .await?;
+        let url = start["authUrl"].as_str().ok_or(Failure::Auth)?;
+        let parsed = reqwest::Url::parse(url).map_err(|_| Failure::Auth)?;
+        if parsed.scheme() != "https"
+            || parsed.host_str() != Some("auth.openai.com")
+            || parsed.port().is_some()
+            || !parsed.username().is_empty()
+            || !start["loginId"].is_string()
+        {
+            return Err(Failure::Auth);
+        }
+        app.opener()
+            .open_url(url, None::<&str>)
+            .map_err(|_| Failure::Auth)?;
+        loop {
+            let v = self.next().await?;
+            if v["method"] == "account/login/completed"
+                && v["params"]["loginId"] == start["loginId"]
+            {
+                return if v["params"]["success"] == true {
+                    Ok(())
+                } else {
+                    Err(Failure::Auth)
+                };
+            }
+        }
+    }
+}
+fn identity(account: &Value) -> Read<String> {
+    if account["account"]["type"] != "chatgpt" {
+        return Err(Failure::Auth);
+    }
+    let id = account["userId"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or(Failure::Identity)?;
+    let workspace = account["account"]["workspaceName"].as_str().unwrap_or("");
+    Ok(json!([id, workspace]).to_string())
+}
+pub async fn read(
+    app: &AppHandle,
+    dir: &Path,
+    a: &Account,
+    authorize: bool,
+) -> Read<(String, Snapshot)> {
+    let mut server = Server::open(dir, &a.id).await?;
+    let mut acct = server
+        .rpc(
+            2,
+            "account/read",
+            json!({"refreshToken":authorize&&!a.identity.is_empty()}),
+        )
+        .await?;
+    if authorize && acct["account"].is_null() {
+        server.login(app).await?;
+        acct = server
+            .rpc(4, "account/read", json!({"refreshToken":false}))
+            .await?
+    }
+    let user = identity(&acct)?;
+    if !a.identity.is_empty() && a.identity != user {
+        return Err(Failure::Identity);
+    }
+    let limits = server
+        .rpc(5, "account/rateLimits/read", Value::Null)
+        .await?;
+    let tokens = match server.rpc(6, "account/usage/read", Value::Null).await {
+        Ok(v) => v,
+        Err(Failure::Unavailable) => Value::Null,
+        Err(e) => return Err(e),
+    };
+    let check = server
+        .rpc(7, "account/read", json!({"refreshToken":false}))
+        .await?;
+    if identity(&check)? != user {
+        return Err(Failure::Identity);
+    }
+    Ok((user, normalize(a, &limits, &tokens)?))
+}
+pub async fn disconnect(dir: &Path, a: &Account) -> Read<()> {
+    let mut server = Server::open(dir, &a.id).await?;
+    // Only the dedicated UUID home has been selected. No fallback to shared CLI storage.
+    server
+        .rpc(8, "account/logout", Value::Null)
+        .await
+        .map(|_| ())
+}
+fn normalize(a: &Account, limits: &Value, tokens: &Value) -> Read<Snapshot> {
+    let mut snap = Snapshot::new(a, "Codex app-server · account");
+    let buckets: Vec<(&str, &Value)> = match limits["rateLimitsByLimitId"]
+        .as_object()
+        .filter(|m| !m.is_empty())
+    {
+        Some(map) => map.iter().map(|(k, v)| (k.as_str(), v)).collect(),
+        None => vec![("Codex", &limits["rateLimits"])],
+    };
+    for (key, v) in buckets {
+        let label = match v["limitName"].as_str() {
+            Some(n) if n != key => format!("{n} ({key})"),
+            _ => key.to_owned(),
+        };
+        for (field, fallback) in [("primary", "Primary"), ("secondary", "Secondary")] {
+            let w = &v[field];
+            if w.is_null() {
+                continue;
+            }
+            let Some(used) = w["usedPercent"].as_u64().filter(|n| *n <= 100) else {
+                return Err(Failure::Invalid);
+            };
+            let period = match w["windowDurationMins"].as_u64() {
+                Some(10080) => "Weekly".into(),
+                Some(m) if m > 0 && m % 60 == 0 => format!("{}h", m / 60),
+                Some(m) if m > 0 => format!("{m}m"),
+                _ => fallback.into(),
+            };
+            snap.metrics.push(Metric {
+                kind: "Remaining".into(),
+                value: 100 - used,
+                unit: "%".into(),
+                period,
+                reset: w["resetsAt"].as_i64().filter(|n| *n > 0),
+                bucket: label.clone(),
+            })
+        }
+    }
+    if let Some(n) = tokens["summary"]["lifetimeTokens"]
+        .as_u64()
+        .filter(|n| *n <= 9007199254740991)
+    {
+        snap.metrics.push(Metric {
+            kind: "Usage".into(),
+            value: n,
+            unit: "tokens".into(),
+            period: "Lifetime".into(),
+            reset: None,
+            bucket: "Account".into(),
+        })
+    }
+    if snap.metrics.is_empty() {
+        return Err(Failure::Unavailable);
+    }
+    Ok(snap)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn binds_stable_identity_without_email() {
+        let one = json!({"userId":"user-one","account":{"type":"chatgpt","email":"never-export","workspaceName":"A"}});
+        let two = json!({"userId":"user-two","account":{"type":"chatgpt","workspaceName":"A"}});
+        assert_ne!(identity(&one).unwrap(), identity(&two).unwrap());
+        assert!(!identity(&one).unwrap().contains("never-export"));
+        assert!(identity(&json!({"account":{"type":"chatgpt"}})).is_err());
+    }
+    #[test]
+    fn independent_windows() {
+        let a = Account::new("codex", "A");
+        let l = json!({"rateLimitsByLimitId":{"X":{"primary":{"usedPercent":100,"resetsAt":71},"secondary":{"usedPercent":35,"windowDurationMins":10080}},"Y":{"primary":{"usedPercent":5,"windowDurationMins":300}}}});
+        let s = normalize(&a, &l, &Value::Null).unwrap();
+        assert_eq!(s.metrics.len(), 3);
+        assert_eq!(s.metrics[0].value, 0);
+        assert_eq!(s.metrics[0].reset, Some(71));
+        assert_eq!(s.metrics[1].period, "Weekly");
+        assert_eq!(s.metrics[2].value, 95);
+        assert!(normalize(&a, &Value::Null, &Value::Null).is_err());
+        assert!(
+            normalize(
+                &a,
+                &json!({"rateLimits":{"primary":{"usedPercent":112}}}),
+                &Value::Null
+            )
+            .is_err()
+        );
+        assert!(matches!(
+            identity(&json!({"account":null})),
+            Err(Failure::Auth)
+        ));
+    }
+    #[tokio::test]
+    #[ignore = "requires installed Codex CLI, fresh disposable home only"]
+    async fn unsigned_handshake() {
+        let root = env::temp_dir().join(Uuid::new_v4().to_string());
+        let id = Uuid::new_v4().to_string();
+        assert_ne!(
+            home(&root, &id).unwrap(),
+            home(&root, &Uuid::new_v4().to_string()).unwrap()
+        );
+        assert!(home(&root, "../").is_err());
+        let mut server = Server::open(&root, &id).await.unwrap();
+        let v = server
+            .rpc(2, "account/read", json!({"refreshToken":false}))
+            .await
+            .unwrap();
+        assert!(v["account"].is_null())
+    }
+}

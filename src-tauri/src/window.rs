@@ -1,0 +1,301 @@
+use crate::{Core, changed, model::*, settings};
+use std::sync::atomic::Ordering;
+use tauri::{
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow,
+    menu::MenuBuilder,
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use windows_sys::Win32::UI::WindowsAndMessaging::*;
+use winreg::{RegKey, enums::*};
+pub const SHORT: &str = "Ctrl+Alt+D";
+const WIN: &str = "Window setting unavailable.";
+pub fn main_window(app: &AppHandle) -> WebviewWindow {
+    app.get_webview_window("main").expect("main window")
+}
+pub fn monitors(w: &WebviewWindow) -> Vec<String> {
+    w.available_monitors()
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|m| m.name().cloned())
+        .collect()
+}
+fn startup(on: bool) -> Result<()> {
+    let key = RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey_with_flags(
+            r"Software\Microsoft\Windows\CurrentVersion\Run",
+            KEY_SET_VALUE,
+        )
+        .map_err(|_| WIN)?;
+    if on {
+        let exe = std::env::current_exe().map_err(|_| WIN)?;
+        key.set_value("DevMonitor", &format!("\"{}\"", exe.display()))
+            .map_err(|_| WIN)
+    } else {
+        match key.delete_value("DevMonitor") {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(WIN),
+            _ => Ok(()),
+        }
+    }
+}
+fn opacity(w: &WebviewWindow, percent: u8) -> Result<()> {
+    let hwnd = w.hwnd().map_err(|_| WIN)?.0 as _;
+    // The handle belongs to the live main window. Keep all unrelated extended style flags.
+    unsafe {
+        let style = GetWindowLongW(hwnd, GWL_EXSTYLE);
+        if percent == 100 && style & WS_EX_LAYERED as i32 == 0 {
+            return Ok(());
+        }
+        SetWindowLongW(hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED as i32);
+        if SetLayeredWindowAttributes(hwnd, 0, (percent as u32 * 255 / 100) as u8, LWA_ALPHA) == 0 {
+            return Err(WIN);
+        }
+    }
+    Ok(())
+}
+pub fn recover(app: &AppHandle) {
+    let w = main_window(app);
+    let _ = w.set_ignore_cursor_events(false);
+    let c = app.state::<Core>();
+    c.through.store(false, Ordering::Relaxed);
+    let _ = w.show();
+    let _ = w.unminimize();
+    let _ = w.set_focus();
+    changed(app);
+}
+pub fn through(app: &AppHandle) -> Result<()> {
+    let c = app.state::<Core>();
+    if !c.shortcut.load(Ordering::Relaxed) {
+        return Err("Enable the recovery shortcut first.");
+    }
+    let enabled = !c.through.load(Ordering::Relaxed);
+    main_window(app)
+        .set_ignore_cursor_events(enabled)
+        .map_err(|_| WIN)?;
+    c.through.store(enabled, Ordering::Relaxed);
+    Ok(())
+}
+pub fn apply(app: &AppHandle, s: &Settings, old: Option<&Settings>) -> Result<()> {
+    let c = app.state::<Core>();
+    let w = main_window(app);
+    if old.is_none_or(|o| o.top != s.top) {
+        w.set_always_on_top(s.top).map_err(|_| WIN)?
+    }
+    if old.is_none_or(|o| o.opacity != s.opacity) {
+        opacity(&w, s.opacity)?
+    }
+    if old.is_some_and(|o| o.startup != s.startup) {
+        startup(s.startup)?
+    }
+    if old.is_none_or(|o| o.shortcut != s.shortcut) {
+        if s.shortcut {
+            let ok = app
+                .global_shortcut()
+                .on_shortcut(SHORT, |a, _, ev| {
+                    if ev.state == ShortcutState::Pressed {
+                        recover(a)
+                    }
+                })
+                .is_ok();
+            c.shortcut.store(ok, Ordering::Relaxed);
+        } else {
+            if c.through.load(Ordering::Relaxed) {
+                recover(app)
+            }
+            let _ = app.global_shortcut().unregister(SHORT);
+            c.shortcut.store(false, Ordering::Relaxed)
+        }
+    }
+    if old.is_some_and(|o| o.monitor != s.monitor) {
+        position(&w, &s.monitor, None, false)
+    }
+    Ok(())
+}
+pub fn clamp(pos: i32, start: i32, size: u32, available: u32, snap: bool) -> i32 {
+    let end = start + available.saturating_sub(size) as i32;
+    if snap && (pos - start).abs() < 13 {
+        start
+    } else if snap && (pos - end).abs() < 13 {
+        end
+    } else {
+        pos.clamp(start, end)
+    }
+}
+pub fn position(w: &WebviewWindow, name: &str, saved: Option<[i32; 4]>, snap: bool) {
+    let screens = w.available_monitors().unwrap_or_default();
+    // set_size accepts client dimensions. Never feed the invisible Windows
+    // resize frame back into the client width on the next content update.
+    let saved = saved.filter(|[_, _, width, height]| {
+        screens.iter().any(|m| {
+            *width > 0
+                && *height > 0
+                && *width <= (720. * m.scale_factor()).ceil() as i32
+                && *height <= (760. * m.scale_factor()).ceil() as i32
+        })
+    });
+    let preferred = if let Some([x, y, width, height]) = saved {
+        screens.iter().find(|m| {
+            let r = m.work_area();
+            let cx = x + width / 2;
+            let cy = y + height / 2;
+            cx >= r.position.x
+                && cy >= r.position.y
+                && cx < r.position.x + r.size.width as i32
+                && cy < r.position.y + r.size.height as i32
+        })
+    } else {
+        None
+    };
+    let Some(m) = preferred
+        .or_else(|| screens.iter().find(|m| m.name().is_some_and(|n| n == name)))
+        .cloned()
+        .or_else(|| w.primary_monitor().ok().flatten())
+    else {
+        return;
+    };
+    let r = m.work_area();
+    let Ok(current) = w.inner_size() else { return };
+    let scale = m.scale_factor();
+    let (width, height) = saved
+        .map(|b| (b[2] as u32, b[3] as u32))
+        .unwrap_or(((340. * scale).round() as u32, current.height));
+    let width = width
+        .clamp((312. * scale) as u32, (720. * scale) as u32)
+        .min(r.size.width);
+    let height = height
+        .clamp((138. * scale) as u32, (760. * scale) as u32)
+        .min(r.size.height);
+    let target = PhysicalSize::new(width, height);
+    if current != target {
+        let _ = w.set_size(target);
+    }
+    let [x, y, ..] = saved.filter(|_| preferred.is_some()).unwrap_or([
+        r.position.x + (r.size.width - width) as i32 - 14,
+        r.position.y + 14,
+        0,
+        0,
+    ]);
+    let p = PhysicalPosition::new(
+        clamp(x, r.position.x, width, r.size.width, snap),
+        clamp(y, r.position.y, height, r.size.height, snap),
+    );
+    if w.outer_position().ok() != Some(p) {
+        let _ = w.set_position(p);
+    }
+}
+pub fn settle(app: &AppHandle) {
+    let w = main_window(app);
+    if w.is_minimized().unwrap_or(true) {
+        return;
+    }
+    if let (Ok(p), Ok(z)) = (w.outer_position(), w.inner_size()) {
+        let c = app.state::<Core>();
+        let bounds = [p.x, p.y, z.width as i32, z.height as i32];
+        let s = c.settings();
+        position(&w, &s.monitor, Some(bounds), s.snap);
+        let _ = c.db.lock().unwrap().bounds_save(bounds);
+    }
+}
+#[tauri::command]
+pub fn fit(app: AppHandle, height: u32) {
+    if !app.state::<Core>().settings().fit {
+        return;
+    }
+    let w = main_window(&app);
+    if let (Ok(z), Ok(scale)) = (w.inner_size(), w.scale_factor()) {
+        let h = ((height.clamp(138, 760) as f64 * scale).ceil() as u32).min(
+            w.current_monitor()
+                .ok()
+                .flatten()
+                .map(|m| m.work_area().size.height)
+                .unwrap_or(u32::MAX),
+        );
+        let width = z.width.clamp((312. * scale) as u32, (720. * scale) as u32);
+        if h != z.height || width != z.width {
+            let _ = w.set_size(PhysicalSize::new(width, h));
+        }
+    }
+}
+pub fn setup(app: &AppHandle) -> tauri::Result<()> {
+    let w = main_window(app);
+    let c = app.state::<Core>();
+    let s = c.settings();
+    let menu = MenuBuilder::new(app)
+        .text("show", "Show DevMonitor")
+        .text("hide", "Hide DevMonitor")
+        .separator()
+        .text("refresh", "Refresh all accounts")
+        .text("top", "Always on top")
+        .text("mode", "Compact mode")
+        .text("through", "Click-through mode")
+        .text("settings", "Settings")
+        .separator()
+        .text("exit", "Exit")
+        .build()?;
+    TrayIconBuilder::new()
+        .icon(app.default_window_icon().unwrap().clone())
+        .tooltip("DevMonitor")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_tray_icon_event(|t, e| {
+            if matches!(
+                e,
+                TrayIconEvent::Click {
+                    button: MouseButton::Left,
+                    button_state: MouseButtonState::Up,
+                    ..
+                }
+            ) {
+                recover(t.app_handle())
+            }
+        })
+        .on_menu_event(|app, e| {
+            let s = app.state::<Core>().settings();
+            match e.id.as_ref() {
+                "show" => recover(app),
+                "hide" => {
+                    let _ = main_window(app).hide();
+                }
+                "settings" => {
+                    recover(app);
+                    let _ = app.emit("settings", ());
+                }
+                "refresh" => crate::scheduler::refresh(app, None, false),
+                "top" => {
+                    let _ = settings(app, serde_json::json!({"top":!s.top}));
+                }
+                "mode" => {
+                    let _ = settings(
+                        app,
+                        serde_json::json!({"mode":if s.mode=="Ultra"{"Standard"}else{"Ultra"}}),
+                    );
+                }
+                "through" => {
+                    if through(app).is_err() {
+                        recover(app)
+                    }
+                }
+                "exit" => app.exit(0),
+                _ => (),
+            }
+            changed(app)
+        })
+        .build(app)?;
+    let b = c.db.lock().unwrap().bounds();
+    position(&w, &s.monitor, b, s.snap);
+    let _ = apply(app, &s, None);
+    if !s.minimized {
+        w.show()?
+    }
+    Ok(())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn work_areas() {
+        assert_eq!(clamp(-1500, -1920, 340, 1920, true), -1500);
+        assert_eq!(clamp(1573, 0, 340, 1920, true), 1580);
+        assert_eq!(clamp(-2300, 0, 340, 1920, false), 0)
+    }
+}
