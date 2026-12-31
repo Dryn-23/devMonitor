@@ -1,0 +1,40 @@
+{
+  "name": "devmonitor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "tauri": "tauri",
+    "lint": "eslint src tests",
+    "format": "prettier --write src tests"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2",
+    "react": "^19",
+    "react-dom": "^19",
+    "motion": "^12",
+    "lucide-react": "^0.577.0",
+    "zustand": "^5"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^6",
+    "typescript": "^6",
+    "vite": "^8",
+    "vitest": "^4",
+    "@testing-library/react": "^16",
+    "@testing-library/dom": "^10",
+    "jsdom": "^29",
+    "tailwindcss": "^4",
+    "@tailwindcss/vite": "^4",
+    "eslint": "^10",
+    "typescript-eslint": "^8",
+    "@eslint/js": "^10",
+    "prettier": "^3"
+  }
+}
