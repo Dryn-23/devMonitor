@@ -1,0 +1,10 @@
+node_modules/
+.tooling/
+dist/
+src-tauri/target/
+src-tauri/gen/
+artifacts/
+*.log
+*.sqlite*
+*.local
+coverage/
