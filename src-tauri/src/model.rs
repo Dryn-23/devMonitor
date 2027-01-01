@@ -12,6 +12,9 @@ pub const AUTH: &str = "Authorization required";
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Settings {
     pub mode: String,
+    pub layout: String,
+    pub max_height: u16,
+    pub peek: bool,
     pub theme: String,
     pub top: bool,
     pub tray: bool,
@@ -45,7 +48,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         serde_json::from_value(json!({
- "mode":"Standard","theme":"Dark","top":true,"tray":true,"startup":false,"minimized":false,"monitor":"Primary","opacity":100,"dense":false,"font":100,"radius":9,"animate":true,"accent":"#818CF8",
+ "mode":"Standard","layout":"Widget","maxHeight":760,"peek":false,"theme":"Dark","top":true,"tray":true,"startup":false,"minimized":false,"monitor":"Primary","opacity":100,"dense":true,"font":100,"radius":8,"animate":true,"accent":"#818CF8",
  "interval":60,"overrides":{},"auto":true,"cache":true,"pauseOffline":true,"low":30,"critical":10,"alerts":[],"username":"Dryn-23","weeks":32,"heatmap":true,"privateActivity":false,"githubCollapsed":false,"retention":30,"fit":true,"snap":true,"shortcut":true
  })).expect("default settings")
     }
@@ -72,6 +75,8 @@ impl Settings {
         }
         let s: Self = serde_json::from_value(v).map_err(|_| INVALID)?;
         if !matches!(s.mode.as_str(), "Standard" | "Ultra" | "Detailed")
+            || !matches!(s.layout.as_str(), "Narrow" | "Widget" | "Wide")
+            || !(180..=760).contains(&s.max_height)
             || !matches!(s.theme.as_str(), "Dark" | "System" | "Light")
             || s.monitor.len() > 100
             || !(45..=100).contains(&s.opacity)

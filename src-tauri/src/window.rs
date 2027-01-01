@@ -149,6 +149,17 @@ pub fn apply(app: &AppHandle, s: &Settings, old: Option<&Settings>) -> Result<()
             c.shortcut.store(false, Ordering::Relaxed)
         }
     }
+    if old.is_some_and(|o| o.layout != s.layout) {
+        let scale = w.scale_factor().map_err(|_| WIN)?;
+        let z = w.inner_size().map_err(|_| WIN)?;
+        let width = match s.layout.as_str() {
+            "Narrow" => 280.,
+            "Wide" => 540.,
+            _ => 340.,
+        };
+        w.set_size(PhysicalSize::new((width * scale).round() as u32, z.height))
+            .map_err(|_| WIN)?;
+    }
     if old.is_some_and(|o| o.monitor != s.monitor) {
         position(&w, &s.monitor, None, false)
     }
@@ -203,7 +214,7 @@ pub fn position(w: &WebviewWindow, name: &str, saved: Option<[i32; 4]>, snap: bo
         .map(|b| (b[2] as u32, b[3] as u32))
         .unwrap_or(((340. * scale).round() as u32, current.height));
     let width = width
-        .clamp((312. * scale) as u32, (720. * scale) as u32)
+        .clamp((280. * scale) as u32, (720. * scale) as u32)
         .min(r.size.width);
     let height = height
         .clamp((138. * scale) as u32, (760. * scale) as u32)
@@ -271,7 +282,7 @@ pub fn fit(app: AppHandle, height: u32) {
                 .map(|m| m.work_area().size.height)
                 .unwrap_or(u32::MAX),
         );
-        let width = z.width.clamp((312. * scale) as u32, (720. * scale) as u32);
+        let width = z.width.clamp((280. * scale) as u32, (720. * scale) as u32);
         if h != z.height || width != z.width {
             let _ = w.set_size(PhysicalSize::new(width, h));
         }

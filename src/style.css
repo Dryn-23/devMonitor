@@ -598,3 +598,91 @@ input[type="color"] {
     font-size: 0.9em;
   }
 }
+/* Keep the two-column grid until a different layout is explicitly selected. */
+header {
+  height: 28px;
+}
+footer {
+  height: 29px;
+}
+.scroll {
+  overflow-x: hidden;
+}
+.inside {
+  padding: 6px 8px 7px;
+  gap: 6px;
+}
+.cards[data-layout="Narrow"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.cards > .col-span-2 {
+  grid-column: 1/-1;
+}
+@media (min-width: 508px) {
+  .cards[data-layout="Wide"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 672px) {
+  .cards[data-layout="Wide"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.card {
+  padding: 7px;
+  box-shadow: 0 1px 3px #0002;
+}
+.track {
+  height: 4px;
+}
+main[data-mode="Ultra"] .filters {
+  display: none;
+}
+main[data-mode="Ultra"] footer {
+  height: 24px;
+  font-size: 11px;
+}
+main[data-mode="Ultra"] .card {
+  padding: 3px 6px;
+  line-height: 1.22;
+}
+main[data-mode="Ultra"] .track {
+  height: 3px;
+  margin-block: 2px;
+}
+main[data-mode="Ultra"] .github {
+  padding: 1px 5px;
+}
+header .ultra-exit {
+  width: auto;
+  color: var(--link);
+  font-size: 11px;
+}
+[data-peek="true"]:not(:hover):not(:focus-within) header {
+  opacity: 0;
+}
+header {
+  transition: opacity 0.14s ease;
+}
+@media (max-width: 315px) {
+  .filters button {
+    font-size: 11px;
+    padding-inline: 2px;
+  }
+  .card {
+    font-size: 0.91em;
+  }
+  .row {
+    gap: 3px;
+  }
+  .category,
+  label {
+    flex-wrap: wrap;
+  }
+  .github .identity .sub {
+    display: none;
+  }
+  .card .total {
+    flex-wrap: wrap;
+  }
+}

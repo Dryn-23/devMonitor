@@ -1,4 +1,6 @@
-# DevMonitor 0.1.1
+# DevMonitor 0.3.0
+
+Under General choose Widget (340 px), Narrow (280 px, one column) or Wide (540 px, extra columns when space allows). Maximum auto height controls when scrolling begins. Title on hover hides the title while idle and keeps its drag area. In Ultra, use the Ultra button in the title to return to Detailed.
 
 Drag the title bar to move the widget. The pin toggles always on top. Drag a border to resize. Turn off Fit height to content under General for manual height. The layout button cycles between standard, ultra and detailed modes. In ultra mode, click a name for details. Click the gear for settings.
 

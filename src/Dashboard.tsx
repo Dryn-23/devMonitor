@@ -405,7 +405,10 @@ export function Dashboard({ v, now }: { v: View; now: number }) {
           {s.mode}
         </button>
       </nav>
-      <section className="grid grid-cols-2 gap-[7px]">
+      <section
+        className="cards grid grid-cols-2 gap-[6px]"
+        data-layout={s.layout || "Widget"}
+      >
         {accounts.map((a, index) => (
           <div
             className="min-w-0"

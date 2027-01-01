@@ -64,6 +64,9 @@ export interface Account {
 }
 export interface Settings {
   mode: "Standard" | "Ultra" | "Detailed";
+  layout: "Narrow" | "Widget" | "Wide";
+  maxHeight: number;
+  peek: boolean;
   theme: "Dark" | "Light" | "System";
   top: boolean;
   tray: boolean;

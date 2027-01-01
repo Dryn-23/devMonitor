@@ -245,6 +245,9 @@ export function Panel({ v, now }: { v: View; now: number }) {
           {toggle("tray", "Close to tray")}
           {toggle("top", "Always on top")}
           {toggle("fit", "Fit height to content")}
+          {choice("layout", "Dashboard width", ["Narrow", "Widget", "Wide"])}
+          {num("maxHeight", "Max auto height", 180, 760)}
+          {toggle("peek", "Show title on hover")}
           {toggle("snap", "Snap to edges")}
           {choice("mode", "Layout", ["Standard", "Ultra", "Detailed"])}
           {choice("monitor", "Monitor", ["Primary", ...v.monitors])}

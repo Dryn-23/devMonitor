@@ -12,7 +12,8 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { Dashboard } from "./Dashboard";
-import { Panel } from "./Panel";
+import { lazy, Suspense } from "react";
+const Panel = lazy(() => import("./Panel").then((m) => ({ default: m.Panel })));
 import { trackActivity } from "./activity";
 import { useApp } from "./store";
 import { nowSec, nextTick, type Account } from "./model";
@@ -119,8 +120,15 @@ export default function App() {
       timer = setTimeout(() => {
         if (inside.current)
           void invoke("fit", {
-            height:
-              Math.ceil(inside.current.getBoundingClientRect().height) + 65,
+            height: Math.min(
+              s?.maxHeight ?? 760,
+              Math.ceil(inside.current.getBoundingClientRect().height) +
+                (inside.current.closest("main")?.querySelector("header")
+                  ?.clientHeight ?? 28) +
+                (inside.current.closest("main")?.querySelector("footer")
+                  ?.clientHeight ?? 30) +
+                5,
+            ),
           });
       }, 100);
     });
@@ -129,12 +137,14 @@ export default function App() {
       clearTimeout(timer);
       ob.disconnect();
     };
-  }, [s?.fit, panel]);
+  }, [s?.fit, s?.maxHeight, s?.mode, panel]);
   if (!v || !s) return <p role="status">{notice || "Opening DevMonitor…"}</p>;
   const busy = v.accounts.some((a) => a.status === "Synchronizing");
   return (
     <main
       data-theme={s.theme}
+      data-layout={s.layout}
+      data-peek={s.peek && !panel}
       data-dense={s.dense}
       data-mode={panel ? "Panel" : s.mode}
       data-static={!s.animate}
@@ -171,6 +181,15 @@ export default function App() {
       >
         <Activity className="logo" />
         <strong>DevMonitor</strong>
+        {!panel && s.mode === "Ultra" && (
+          <button
+            className="ultra-exit"
+            title="Switch layout"
+            onClick={() => void save({ mode: "Detailed" })}
+          >
+            Ultra
+          </button>
+        )}
         <span className="grow h-full" />
         <button
           title="Always on top"
@@ -199,7 +218,13 @@ export default function App() {
       </header>
       <div className="scroll" key={panel}>
         <div ref={inside} className="inside">
-          {panel ? <Panel v={v} now={now} /> : <Dashboard v={v} now={now} />}
+          {panel ? (
+            <Suspense fallback={<small role="status">Opening…</small>}>
+              <Panel v={v} now={now} />
+            </Suspense>
+          ) : (
+            <Dashboard v={v} now={now} />
+          )}
         </div>
       </div>
       {v.through && (
