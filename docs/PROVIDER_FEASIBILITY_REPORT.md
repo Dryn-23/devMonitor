@@ -10,6 +10,10 @@ Verified against first-party documentation on 2026-12-31 UTC, 2027-01-01 on the 
 | Google Antigravity | UNSUPPORTED | The official CLI supports structured quotas. Age eligibility precludes a connection here. No CLI was found on PATH. |
 | GitHub | REQUIRES USER AUTHORIZATION | Calendar and activity fields verified in the published schema. No authenticated response for [Dryn-23](https://github.com/Dryn-23) was tested during discovery. |
 
+## Live validation · 2027-01-01 UTC
+
+The table above records the original discovery classifications. Owner-authorized tests subsequently verified two distinct Codex user IDs, independently timed refreshes and separate history. Each had real lifetime token and quota readings with reset timestamps. One returned 5-hour and weekly windows and one returned 720 hours. The Codex integration remains PARTIALLY SUPPORTED because complete Desktop session and token history are unavailable. The authenticated GitHub calendar, period totals and streaks are VERIFIED for Dryn-23. All six totals and streak statistics matched an independent recalculation over 370 continuous dates. A third distinct Codex login via Brave was later verified in 0.1.1. Recent commit identifiers and repository activity were returned. No PR event was available to check. See the [test report](TEST_REPORT.md).
+
 ## Local discovery
 
 | Command | Observed result |
@@ -20,7 +24,7 @@ Verified against first-party documentation on 2026-12-31 UTC, 2027-01-01 on the 
 | `claude --version`, `claude --help`, `claude auth --help`, `claude auth status --help` | Claude Code 2.1.296. Help describes structured sign-in status. No account status was read. |
 | `Get-Command agy,antigravity,gh` | No matches on this PATH. This does not establish that desktop applications are absent. |
 
-The host denied full AppX inventory in the restricted shell. CLI versions do not identify the exact binaries embedded in desktop applications. No provider was logged in or out, no existing authentication files were opened, and no transcript, cookies, or browser traffic were used for discovery.
+The restricted shell denied full AppX inventory. An authorized, filtered package query then confirmed OpenAI.Codex 26.1218.14179.0 and Claude 20.3155.2.0. CLI versions do not identify the exact binaries embedded in desktop applications. No provider was logged in or out, no existing authentication files were opened, and no transcript, cookies, or browser traffic were used for discovery.
 
 ## OpenAI Codex
 
