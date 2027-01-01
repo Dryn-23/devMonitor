@@ -1,5 +1,14 @@
 # Changes
 
+## 0.3.0 · Unsigned Windows preview
+
+- Reorder or customize cards in Edit layout, choose display anchors, and adjust density, meter styling and colors.
+- Compare measured historical readings, inspect confirmed resets and export filtered metrics to CSV or JSON.
+- Configure threshold alerts, quiet hours and account overrides. Choose how much of the GitHub calendar to show.
+- Reduce startup work by splitting the frontend and staggering cold provider reads. Skip redundant hidden view updates.
+- Check public GitHub release metadata on request. Downloads and installation remain manual.
+- Add Windows verification and packaging automation, issue forms and dependency reviews.
+
 ## 0.2.0 · Windows preview · 2027-01-01
 
 - Reuse up to two isolated CLI processes for frequent reads, serialize ordinary Codex jobs and schedule work from account deadlines.

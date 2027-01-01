@@ -4,11 +4,11 @@
   <p><strong>Your AI usage and developer activity, at a glance.</strong></p>
   <p>Check when each Codex allowance resets and see your GitHub contributions<br>in a floating Windows widget that starts at 340 pixels wide.</p>
   <p>
-    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/preview-v0.2.0-6366f1" alt="Preview v0.2.0"></a>
+    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/preview-v0.3.0-6366f1" alt="Preview v0.3.0"></a>
     <img src="https://img.shields.io/badge/Windows-x64-0078d4" alt="Windows x64">
     <img src="https://img.shields.io/badge/Tauri-2-155e75?logo=tauri&amp;logoColor=white" alt="Tauri 2">
     <img src="https://img.shields.io/badge/React-19-164e63?logo=react&amp;logoColor=61dafb" alt="React 19">
-    <a href="docs/TEST_REPORT.md"><img src="https://img.shields.io/badge/0.2.0%20tests-43%20passed-188353" alt="43 tests passed for 0.2.0"></a>
+    <a href="docs/TEST_REPORT.md"><img src="https://img.shields.io/badge/0.3.0%20tests-57%20passed-188353" alt="57 tests passed for 0.3.0"></a>
   </p>
   <p>
     <a href="#installation">Installation</a> ·
@@ -26,11 +26,20 @@
 </div>
 
 > [!NOTE]
-> **0.2.0 is an unsigned Windows preview.** No binaries have been published to GitHub Releases. You can [build the installer and portable ZIP](#development) from this repository.
+> **[Download the unsigned 0.3.0 Windows preview](https://github.com/Dryn-23/devMonitor/releases/tag/v0.3.0)** · Verify the SHA-256 checksum before opening the installer or ZIP. Windows may display a warning for unsigned software.
 
 ## Screenshots
 
-These are captures of the running 0.2.0 app. Hatched areas conceal private readings and a profile name.
+<details>
+<summary>Watch a 10-second tour of the new settings</summary>
+
+![Settings, appearance, position and notifications in an isolated DevMonitor 0.3.0 session](docs/images/preview-030.gif)
+
+Captured in the portable preview with an empty profile. The extra space below shorter views keeps the frames aligned.
+
+</details>
+
+The dashboard and gallery show the earlier 0.2.0 layout. Hatched areas conceal private readings and a profile name.
 
 <table>
   <tr>
@@ -58,12 +67,14 @@ These are captures of the running 0.2.0 app. Hatched areas conceal private readi
 | Which account has room left? | Each card shows remaining allowance, provider reset times and lifetime tokens when available. A spinner marks a refresh. Stale readings carry a warning. |
 | How has usage changed? | Open **Details → Recent readings** with cached readings enabled. Pick a metric to chart up to 96 samples, oldest first, and compare the latest values across accounts. |
 | How active was this month? | Open **GitHub** for daily, weekly, monthly and yearly counts, current and longest streaks, and recent activity. Calendar days use UTC and weeks start on Monday. |
-| What stays on screen? | Switch between **Standard**, **Ultra** and **Detailed**. Pin, collapse or hide cards. Drag to reorder within a pin group or focus a card and press <kbd>Alt</kbd> + <kbd>←</kbd> / <kbd>→</kbd>. |
+| What stays on screen? | Switch between **Standard**, **Ultra** and **Detailed**. Pin, collapse or hide cards. Choose Edit layout to drag and reorder within a pin group or focus a card and press <kbd>Alt</kbd> + <kbd>←</kbd> / <kbd>→</kbd>. |
 | When does it refresh? | Automatic checks run no more often than every 60 seconds for Codex and 300 seconds for GitHub. Adjust intervals, pause sync or enable optional alerts in Settings. |
+
+Use **Settings → Analytics** for time ranges, observed token changes, remaining allowances and CSV or JSON exports. **Position** offers eight anchors and custom placement. Choose a dashboard density, OLED or custom colors and optional quiet hours. **About** can check public GitHub releases once a day when enabled. Installation remains manual.
 
 ## Providers
 
-| Provider | 0.2.0 status | Data source and scope |
+| Provider | 0.3.0 status | Data source and scope |
 | --- | --- | --- |
 | OpenAI Codex | **Connected and tested** | The [Codex app-server](https://developers.openai.com/codex/app-server/) supplies account limits, reset timestamps and optional lifetime token counts for each authorized profile. |
 | GitHub | **Connected and tested** | [GitHub GraphQL](https://docs.github.com/en/graphql/guides/forming-calls-with-graphql) supplies the contribution calendar and activity for one selected profile through one authorized viewer. |
@@ -76,12 +87,12 @@ Missing values stay unavailable. A real zero is shown as zero. Lifetime token co
 
 **Requirements** · Windows x64 with the Microsoft Edge WebView2 Runtime. The preview was verified on Windows 11 build 26300. Earlier Windows versions have not been verified. Codex monitoring also needs the official Windows x64 npm installation of the Codex CLI. The tested version was 0.175.0.
 
-After [building from source](#development), choose one package from `artifacts/`.
+Choose a package from [Releases](https://github.com/Dryn-23/devMonitor/releases/tag/v0.3.0) or [build it locally](#development). In PowerShell use `Get-FileHash -Algorithm SHA256 .\\DevMonitor_0.3.0_x64-setup.exe` and compare the result with `SHA256SUMS.txt`.
 
 | Package | How to run |
 | --- | --- |
-| `DevMonitor_0.2.0_x64-setup.exe` | Run the NSIS installer for your Windows user, then open DevMonitor. |
-| `DevMonitor_0.2.0_x64-portable.zip` | Extract the entire archive and open `devmonitor.exe`. Keep `WebView2Loader.dll` beside it when included. |
+| `DevMonitor_0.3.0_x64-setup.exe` | Run the NSIS installer for your Windows user, then open DevMonitor. |
+| `DevMonitor_0.3.0_x64-portable.zip` | Extract the entire archive and open `devmonitor.exe`. Keep `WebView2Loader.dll` beside it when included. |
 
 Both packages use the same local data and single-instance lock. Opening DevMonitor again restores the running widget. The portable build does **not** isolate your profiles.
 
@@ -102,6 +113,8 @@ See the [user guide](docs/USER_GUIDE.md) and [authentication guide](docs/AUTHENT
 
 ## Performance
 
+The 0.3.0 preview averaged **0.080% CPU, 97.20 MiB private resident and 336.76 MiB summed working sets** in a 130-second run after startup. The fresh 0.2.0 comparison averaged 0.113%, 90.14 MiB and 298.13 MiB. Cold startup reached **1,160.48 MiB** in 0.3.0. Staggered reads kept the two cold launches apart. One external CLI still occupied over 1 GiB briefly. See [the updated measurements](docs/PERFORMANCE_REPORT.md) for the later run and limits on comparisons.
+
 In a matched pair of warm runs, **average private resident memory fell 51.5%**, from 149.18 to 72.33 MiB. Version 0.2.0 reuses up to two isolated Codex processes for frequent checks, asks inactive WebView2 instances to reduce memory use and updates only the changed account after a refresh.
 
 | Full process tree | 0.1.1 | 0.2.0 |
@@ -113,7 +126,7 @@ In a matched pair of warm runs, **average private resident memory fell 51.5%**, 
 
 Each installed build ran for 130 seconds on the same 16-logical-processor Windows host. The 340 px Detailed dashboard showed two Codex profiles and a 32-week GitHub heatmap. Each run included four scheduled Codex checks between GitHub refreshes. Sampling covered the host, WebView2 and provider descendants at a requested 200 ms interval.
 
-**Cold launch** reached **1,155.10 MiB** of private resident memory in a separate 0.2.0 capture. A cold Codex process alone exceeded 1 GiB. Summed working sets can count shared pages more than once and remain above the 150 MB target. The [performance report](docs/PERFORMANCE_REPORT.md) covers startup, tray operation and measurement limits.
+**Earlier cold launch** reached **1,155.10 MiB** of private resident memory in a separate 0.2.0 capture. A cold Codex process alone exceeded 1 GiB. Summed working sets can count shared pages more than once and remain above the 150 MB target. The [performance report](docs/PERFORMANCE_REPORT.md) covers startup, tray operation and measurement limits.
 
 <details>
 <summary>Additional 0.2.0 spot check</summary>
@@ -144,7 +157,7 @@ flowchart TD
 | --- | --- |
 | Tauri 2, Rust and Tokio | Native window, tray, shortcuts, IPC, scheduling and bounded provider work |
 | React 19, TypeScript and Zustand | Typed views, shared state and per-account updates |
-| Tailwind CSS, Motion and Lucide | Compact layouts, transitions that respect reduced motion, and icons |
+| Tailwind CSS, Web Animations and Lucide | Compact layouts, transitions that respect reduced motion, and icons |
 | Vite and Vitest | Frontend bundling and automated UI tests |
 | SQLite via rusqlite | Local preferences, profile bindings, latest readings and numeric history |
 
@@ -220,17 +233,19 @@ tests/                 Frontend regression tests
 
 ## Verification and roadmap
 
-**43 tests passed for 0.2.0** — 21 frontend and 22 Rust checks, including the two optional CLI checks. The badge records this release run. Windows testing covered the installer upgrade, application restart, independent account refreshes, GitHub calculations and tray recovery. Network recovery and time jumps were simulated.
+**57 tests passed for 0.3.0** — 27 frontend and 30 Rust checks, including the two optional CLI checks. The badge records this release run. Windows testing covered the installer upgrade, application restart, independent account refreshes, GitHub calculations and tray recovery. Network recovery and time jumps were simulated.
 
 - [x] Multi-account Codex monitoring, GitHub contributions and recent reading charts
 - [x] Compact layouts, appearance controls and lower memory use during regular monitoring
 - [ ] Reduce cold-start memory and measure longer background runs
-- [ ] Extend card customization and historical analytics with date filters and comparisons
+- [x] Extend card customization and historical analytics with date filters and comparisons
 - [ ] Verify physical reboot, sleep and resume, network loss and mixed-DPI displays
 - [ ] Evaluate additional providers where eligibility and official interfaces permit
-- [ ] Sign Windows packages and prepare a public release
+- [ ] Sign Windows packages and prepare a stable release
 
 [Test results](docs/TEST_REPORT.md) · [Release acceptance](docs/FINAL_ACCEPTANCE_REPORT.md) · [Known limitations](docs/KNOWN_LIMITATIONS.md) · [Changelog](CHANGELOG.md)
+
+[Contributing](CONTRIBUTING.md) · [Report a security concern](SECURITY.md)
 
 ## Author
 
