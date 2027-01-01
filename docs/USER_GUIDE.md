@@ -26,3 +26,7 @@ Click the tray icon or press Ctrl + Alt + D to show the window and leave click-t
 
 ## Card controls
 Select Edit layout beside All to enable dragging. Alt plus Left or Right also works on a focused card. Pinned and unpinned cards move within their own group. Reset cards restores creation order, unhides profiles, clears card styling and removes pins after confirmation. Use the three-dot menu for per-card metrics, rename, refresh or removal. Hiding keeps credentials and history. Removal has a separate confirmation.
+
+### Analytics
+
+Settings → Analytics compares accounts over local calendar dates. Weeks start Monday. Quotas show the last valid reading in each bin. A later future reset after an expired window confirms a change. Token bars count only same-period increases in a measured account lifetime counter with at most two configured polling intervals between samples. A drop starts a new baseline. Rates need five intervals and ten observed minutes. Missing readings stay blank. CSV and JSON export all numeric readings in the selected accounts and dates to the local application directory. Timestamps use Unix seconds. Nicknames are included. Keep exports private.

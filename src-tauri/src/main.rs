@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod analytics;
 mod db;
 mod model;
 mod providers;
@@ -356,6 +357,8 @@ fn main() {
             perform,
             read_view,
             history,
+            analytics::readings,
+            analytics::export_readings,
             window::fit,
             window::webview_idle,
             window::drag_widget

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { lazy, Suspense, useState, useEffect } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -19,7 +19,9 @@ import {
   type View,
 } from "./model";
 import { useApp } from "./store";
+const Analytics = lazy(() => import("./AnalyticsPanel"));
 const categories = [
+  "Analytics",
   "General",
   "Appearance",
   "Accounts",
@@ -237,6 +239,11 @@ export function Panel({ v, now }: { v: View; now: number }) {
         >
           Exit DevMonitor
         </button>
+      )}
+      {tab === "Analytics" && (
+        <Suspense fallback={<p>Opening…</p>}>
+          <Analytics v={v} id={arg} />
+        </Suspense>
       )}
       {tab === "General" && (
         <>
