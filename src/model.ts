@@ -69,6 +69,8 @@ export type CardStyle = {
   noResets?: boolean;
 };
 export interface Settings {
+  githubMode: string;
+  showActivity: boolean;
   notifications: boolean;
   quiet: boolean;
   quietStart: number;

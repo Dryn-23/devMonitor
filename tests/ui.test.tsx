@@ -326,3 +326,19 @@ it("isolates card preferences and enables drag only when editing", () => {
   expect(container.querySelectorAll("[draggable=true]")).toHaveLength(2);
   expect(screen.getByText("Hidden cards")).toBeTruthy();
 });
+it("hides the calendar independently from the saved account", () => {
+  const { rerender } = render(
+    <Dashboard
+      v={{ ...view, settings: { ...settings, githubMode: "Hidden" } }}
+      now={10}
+    />,
+  );
+  expect(screen.queryByTitle("Open GitHub profile")).toBeNull();
+  rerender(
+    <Dashboard
+      v={{ ...view, settings: { ...settings, githubMode: "Daily" } }}
+      now={10}
+    />,
+  );
+  expect(screen.getByLabelText("GitHub details")).toBeTruthy();
+});

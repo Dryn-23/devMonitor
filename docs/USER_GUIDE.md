@@ -42,3 +42,7 @@ Choose Compact, Ultra-compact or Comfortable density independently of dashboard 
 ### Notifications
 
 No automatic events are selected on new installations. Select event types and optionally override account thresholds. Low and critical require a downward crossing on current measured readings. Resets require a later window after expiry. Quiet hours use local time, end exclusive. Identical hours disable the quiet interval. The cooldown applies per account and event. Test sends one explicit request. History retains 50 local requests. Windows can suppress delivery.
+
+### GitHub display
+
+Choose Hidden, Daily, Compact or Detailed from GitHub settings. Hiding does not stop sync. Detailed adds UTC Monday week, month, longest streak within the returned calendar, sync age and refresh. Public activity is optional. Private activity stays out of the widget.

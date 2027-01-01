@@ -695,6 +695,13 @@ export function Panel({ v, now }: { v: View; now: number }) {
                 </>
               )}
               {toggle("privateActivity", "Include private activity details")}
+              {choice("githubMode", "Dashboard", [
+                "Hidden",
+                "Daily",
+                "Compact",
+                "Detailed",
+              ])}
+              {toggle("showActivity", "Show public activity in Detailed")}
               {toggle("heatmap", "Show contribution calendar")}
               {num("weeks", "Calendar weeks", 12, 53)}
               <small>

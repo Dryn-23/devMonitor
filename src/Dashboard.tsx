@@ -348,7 +348,9 @@ const Contributions = memo(function Contributions({
     : { data: null, status: "Authorization required" as const };
   const metric = (k: string) =>
     data?.metrics.find((m) => m.kind === k)?.value?.toLocaleString() ?? "—";
-  const closed = s.githubCollapsed || s.mode === "Ultra";
+  if (s.githubMode === "Hidden") return null;
+  const daily = s.githubMode === "Daily";
+  const closed = daily || s.githubCollapsed || s.mode === "Ultra";
   return (
     <section className="github surface">
       <div className="row">
@@ -372,10 +374,12 @@ const Contributions = memo(function Contributions({
           <ExternalLink />
         </button>
         <button
-          aria-label={s.mode === "Ultra" ? "GitHub details" : "Toggle GitHub"}
+          aria-label={
+            daily || s.mode === "Ultra" ? "GitHub details" : "Toggle GitHub"
+          }
           aria-expanded={!closed}
           onClick={() =>
-            s.mode === "Ultra"
+            daily || s.mode === "Ultra"
               ? update("GitHub")
               : void save({ githubCollapsed: !closed })
           }
@@ -396,6 +400,36 @@ const Contributions = memo(function Contributions({
       )}
       {!closed && data && (
         <div className="calendar overflow-hidden">
+          {s.githubMode === "Detailed" && (
+            <>
+              <div className="row wrap">
+                <small>Week {metric("Week")}</small>
+                <small>Month {metric("Month")}</small>
+                <small>Longest {metric("Longest")}d</small>
+              </div>
+              <div className="row">
+                <small title={stamp(data.retrieved)}>
+                  UTC · Synced {age(data.retrieved, now)}
+                </small>
+                <button
+                  title="Refresh GitHub"
+                  disabled={status === "Synchronizing"}
+                  onClick={() => void run("refresh", a?.id)}
+                >
+                  <RefreshCw />
+                </button>
+              </div>
+              {s.showActivity &&
+                data.activity
+                  .filter((x) => !x.private)
+                  .slice(0, 3)
+                  .map((x, i) => (
+                    <small className="block truncate" key={i}>
+                      {x.action} · {x.repo}
+                    </small>
+                  ))}
+            </>
+          )}
           {s.heatmap && <Heatmap days={data.days} weeks={s.weeks} />}
           <div className="row">
             <small>
