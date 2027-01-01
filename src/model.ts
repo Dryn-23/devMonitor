@@ -69,6 +69,8 @@ export type CardStyle = {
   noResets?: boolean;
 };
 export interface Settings {
+  placement: string;
+  magnet: number;
   cards?: Record<string, CardStyle>;
   mode: "Standard" | "Ultra" | "Detailed";
   layout: "Narrow" | "Widget" | "Wide";

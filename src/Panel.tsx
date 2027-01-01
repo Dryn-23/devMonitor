@@ -23,6 +23,7 @@ const Analytics = lazy(() => import("./AnalyticsPanel"));
 const categories = [
   "Analytics",
   "General",
+  "Position",
   "Appearance",
   "Accounts",
   "Synchronization",
@@ -255,8 +256,29 @@ export function Panel({ v, now }: { v: View; now: number }) {
           {choice("layout", "Dashboard width", ["Narrow", "Widget", "Wide"])}
           {num("maxHeight", "Max auto height", 180, 760)}
           {toggle("peek", "Show title on hover")}
-          {toggle("snap", "Snap to edges")}
+
           {choice("mode", "Layout", ["Standard", "Ultra", "Detailed"])}
+        </>
+      )}
+      {tab === "Position" && (
+        <>
+          {choice("placement", "Anchor", [
+            "Custom",
+            "Top left",
+            "Top center",
+            "Top right",
+            "Middle left",
+            "Middle right",
+            "Bottom left",
+            "Bottom center",
+            "Bottom right",
+          ])}
+          {toggle("snap", "Snap to edges")}
+          {num("magnet", "Snap distance (px)", 1, 64)}
+          <p>
+            Choose Custom to keep a dragged position. Anchors follow the
+            available work area.
+          </p>
           {choice("monitor", "Monitor", ["Primary", ...v.monitors])}
           <button className="link" onClick={() => void run("resetWindow")}>
             Restore default width and position

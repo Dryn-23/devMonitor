@@ -22,6 +22,8 @@ pub fn color(v: &str) -> bool {
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Settings {
+    pub placement: String,
+    pub magnet: u8,
     pub mode: String,
     pub layout: String,
     #[serde(default)]
@@ -61,7 +63,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         serde_json::from_value(json!({
- "mode":"Standard","layout":"Widget","maxHeight":760,"peek":false,"theme":"Dark","top":true,"tray":true,"startup":false,"minimized":false,"monitor":"Primary","opacity":100,"dense":true,"font":100,"radius":8,"animate":true,"accent":"#818CF8",
+ "placement":"Custom","magnet":12,"mode":"Standard","layout":"Widget","maxHeight":760,"peek":false,"theme":"Dark","top":true,"tray":true,"startup":false,"minimized":false,"monitor":"Primary","opacity":100,"dense":true,"font":100,"radius":8,"animate":true,"accent":"#818CF8",
  "interval":60,"overrides":{},"auto":true,"cache":true,"pauseOffline":true,"low":30,"critical":10,"alerts":[],"username":"Dryn-23","weeks":32,"heatmap":true,"privateActivity":false,"githubCollapsed":false,"retention":30,"fit":true,"snap":true,"shortcut":true
  })).expect("default settings")
     }
@@ -87,7 +89,19 @@ impl Settings {
             v[k] = value.clone()
         }
         let s: Self = serde_json::from_value(v).map_err(|_| INVALID)?;
-        if !matches!(s.mode.as_str(), "Standard" | "Ultra" | "Detailed")
+        if !matches!(
+            s.placement.as_str(),
+            "Custom"
+                | "Top left"
+                | "Top center"
+                | "Top right"
+                | "Middle left"
+                | "Middle right"
+                | "Bottom left"
+                | "Bottom center"
+                | "Bottom right"
+        ) || !(1..=64).contains(&s.magnet)
+            || !matches!(s.mode.as_str(), "Standard" | "Ultra" | "Detailed")
             || !matches!(s.layout.as_str(), "Narrow" | "Widget" | "Wide")
             || !(180..=760).contains(&s.max_height)
             || !matches!(s.theme.as_str(), "Dark" | "System" | "Light")

@@ -21,6 +21,7 @@ impl Db {
             1 => (),
             _ => return Err(DB),
         }
+        conn.execute_batch("CREATE TABLE IF NOT EXISTS placement(screen TEXT PRIMARY KEY,x REAL NOT NULL,y REAL NOT NULL);").map_err(|_| DB)?;
         let settings = load_settings(&conn)?;
         let mut accounts = vec![];
         {
@@ -93,6 +94,21 @@ impl Db {
             return Err(DB);
         }
         Ok(())
+    }
+    pub fn location(&self, screen: &str) -> Option<(f64, f64)> {
+        self.conn
+            .query_row("SELECT x,y FROM placement WHERE screen=?", [screen], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .ok()
+    }
+    pub fn remember(&self, screen: &str, x: f64, y: f64) {
+        if self.location(screen) != Some((x, y)) {
+            let _ = self.conn.execute(
+                "INSERT OR REPLACE INTO placement VALUES(?,?,?)",
+                params![screen, x, y],
+            );
+        }
     }
     pub fn bounds(&self) -> Option<[i32; 4]> {
         self.conn

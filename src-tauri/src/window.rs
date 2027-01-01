@@ -160,22 +160,40 @@ pub fn apply(app: &AppHandle, s: &Settings, old: Option<&Settings>) -> Result<()
         w.set_size(PhysicalSize::new((width * scale).round() as u32, z.height))
             .map_err(|_| WIN)?;
     }
-    if old.is_some_and(|o| o.monitor != s.monitor) {
-        position(&w, &s.monitor, None, false)
+    if old.is_some_and(|o| o.monitor != s.monitor || o.placement != s.placement) {
+        place(&w, s, None, true)
     }
     Ok(())
 }
+#[cfg(test)]
 pub fn clamp(pos: i32, start: i32, size: u32, available: u32, snap: bool) -> i32 {
+    edge(pos, start, size, available, if snap { 12 } else { 0 })
+}
+fn edge(pos: i32, start: i32, size: u32, available: u32, distance: i32) -> i32 {
     let end = start + available.saturating_sub(size) as i32;
-    if snap && (pos - start).abs() < 13 {
+    if (pos - start).abs() <= distance {
         start
-    } else if snap && (pos - end).abs() < 13 {
+    } else if (pos - end).abs() <= distance {
         end
     } else {
         pos.clamp(start, end)
     }
 }
-pub fn position(w: &WebviewWindow, name: &str, saved: Option<[i32; 4]>, snap: bool) {
+fn anchor(label: &str, span: u32) -> i32 {
+    match label {
+        "left" | "Top" => 0,
+        "center" | "Middle" => span as i32 / 2,
+        _ => span as i32,
+    }
+}
+pub fn reset(w: &WebviewWindow, s: &Settings) {
+    let mut default = s.clone();
+    default.layout = "Widget".into();
+    default.placement = "Custom".into();
+    place(w, &default, None, false)
+}
+fn place(w: &WebviewWindow, s: &Settings, saved: Option<[i32; 4]>, restore: bool) {
+    let name = &s.monitor;
     let screens = w.available_monitors().unwrap_or_default();
     // set_size accepts client dimensions. Never feed the invisible Windows
     // resize frame back into the client width on the next content update.
@@ -187,7 +205,9 @@ pub fn position(w: &WebviewWindow, name: &str, saved: Option<[i32; 4]>, snap: bo
                 && *height <= (760. * m.scale_factor()).ceil() as i32
         })
     });
-    let preferred = if let Some([x, y, width, height]) = saved {
+    let preferred = if let Some([x, y, width, height]) =
+        saved.filter(|_| s.placement == "Custom" && (!restore || s.monitor == "Primary"))
+    {
         screens.iter().find(|m| {
             let r = m.work_area();
             let cx = x + width / 2;
@@ -210,9 +230,14 @@ pub fn position(w: &WebviewWindow, name: &str, saved: Option<[i32; 4]>, snap: bo
     let r = m.work_area();
     let Ok(current) = w.inner_size() else { return };
     let scale = m.scale_factor();
+    let preset_width = match s.layout.as_str() {
+        "Narrow" => 280.,
+        "Wide" => 540.,
+        _ => 340.,
+    };
     let (width, height) = saved
         .map(|b| (b[2] as u32, b[3] as u32))
-        .unwrap_or(((340. * scale).round() as u32, current.height));
+        .unwrap_or(((preset_width * scale).round() as u32, current.height));
     let width = width
         .clamp((280. * scale) as u32, (720. * scale) as u32)
         .min(r.size.width);
@@ -223,15 +248,31 @@ pub fn position(w: &WebviewWindow, name: &str, saved: Option<[i32; 4]>, snap: bo
     if current != target {
         let _ = w.set_size(target);
     }
-    let [x, y, ..] = saved.filter(|_| preferred.is_some()).unwrap_or([
+    let [mut x, mut y, ..] = saved.filter(|_| preferred.is_some()).unwrap_or([
         r.position.x + (r.size.width - width) as i32 - 14,
         r.position.y + 14,
         0,
         0,
     ]);
+    if let Some((vert, horiz)) = s.placement.split_once(' ') {
+        x = r.position.x + anchor(horiz, r.size.width - width);
+        y = r.position.y + anchor(vert, r.size.height - height);
+    } else if restore
+        && let Some((dx, dy)) = m
+            .name()
+            .and_then(|key| w.state::<Core>().db.lock().unwrap().location(key))
+    {
+        x = r.position.x + (dx * scale).round() as i32;
+        y = r.position.y + (dy * scale).round() as i32;
+    }
+    let distance = if s.snap {
+        (f64::from(s.magnet) * scale).round() as i32
+    } else {
+        0
+    };
     let p = PhysicalPosition::new(
-        clamp(x, r.position.x, width, r.size.width, snap),
-        clamp(y, r.position.y, height, r.size.height, snap),
+        edge(x, r.position.x, width, r.size.width, distance),
+        edge(y, r.position.y, height, r.size.height, distance),
     );
     if w.outer_position().ok() != Some(p) {
         let _ = w.set_position(p);
@@ -239,15 +280,32 @@ pub fn position(w: &WebviewWindow, name: &str, saved: Option<[i32; 4]>, snap: bo
 }
 pub fn settle(app: &AppHandle) {
     let w = main_window(app);
-    if w.is_minimized().unwrap_or(true) {
+    if w.is_minimized().unwrap_or(true)
+        || unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(1) } < 0
+    {
         return;
     }
     if let (Ok(p), Ok(z)) = (w.outer_position(), w.inner_size()) {
         let c = app.state::<Core>();
         let bounds = [p.x, p.y, z.width as i32, z.height as i32];
         let s = c.settings();
-        position(&w, &s.monitor, Some(bounds), s.snap);
-        let _ = c.db.lock().unwrap().bounds_save(bounds);
+        place(&w, &s, Some(bounds), false);
+        if let Ok(p) = w.outer_position() {
+            let m = w.current_monitor().ok().flatten();
+            let db = c.db.lock().unwrap();
+            let _ = db.bounds_save([p.x, p.y, z.width as i32, z.height as i32]);
+            if s.placement == "Custom"
+                && let Some(m) = m
+                && let Some(name) = m.name()
+            {
+                let origin = m.work_area().position;
+                db.remember(
+                    name,
+                    f64::from(p.x - origin.x) / m.scale_factor(),
+                    f64::from(p.y - origin.y) / m.scale_factor(),
+                )
+            }
+        }
     }
 }
 #[tauri::command]
@@ -339,7 +397,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
                     let _ = settings(app, serde_json::json!({"auto":!s.auto}));
                 }
                 "reset" => {
-                    position(&main_window(app), &s.monitor, None, false);
+                    reset(&main_window(app), &s);
                     recover(app);
                 }
                 "top" => {
@@ -363,7 +421,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         })
         .build(app)?;
     let b = c.db.lock().unwrap().bounds();
-    position(&w, &s.monitor, b, s.snap);
+    place(&w, &s, b, true);
     let _ = apply(app, &s, None);
     if !s.minimized {
         w.show()?
@@ -375,6 +433,12 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn dpi_and_edges() {
+        assert_eq!(edge(-1886, -1920, 340, 1920, 36), -1920);
+        assert_eq!(anchor("center", 1580), 790);
+        assert_eq!(anchor("Bottom", 822), 822);
+    }
     #[test]
     fn work_areas() {
         assert_eq!(clamp(-1500, -1920, 340, 1920, true), -1500);

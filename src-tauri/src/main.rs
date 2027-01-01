@@ -208,7 +208,7 @@ async fn perform(app: AppHandle, action: String, payload: Value) -> Result<Strin
     let id = || payload.as_str().ok_or(INVALID);
     match action.as_str() {
         "exit" => app.exit(0),
-        "resetWindow" => window::position(&w, &c.settings().monitor, None, false),
+        "resetWindow" => window::reset(&w, &c.settings()),
         "hide" => window::hide(&app)?,
         "close" => {
             if c.settings().tray {

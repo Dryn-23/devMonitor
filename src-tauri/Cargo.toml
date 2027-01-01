@@ -23,7 +23,7 @@ rusqlite = { version = "0.44", features = ["bundled", "backup"] }
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json"] }
 time = { version = "0.3", features = ["parsing", "macros"] }
 uuid = { version = "1", features = ["v4"] }
-windows-sys = { version = "0.61", features = ["Win32_Security_Credentials", "Win32_UI_WindowsAndMessaging", "Win32_Networking_WinInet", "Win32_Graphics_Gdi"] }
+windows-sys = { version = "0.61", features = ["Win32_Security_Credentials", "Win32_UI_WindowsAndMessaging", "Win32_Networking_WinInet", "Win32_Graphics_Gdi","Win32_UI_Input_KeyboardAndMouse","Win32_System_SystemInformation"] }
 winreg = "0.56"
 zeroize = "1"
 httpdate = "1"

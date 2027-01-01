@@ -30,3 +30,7 @@ Select Edit layout beside All to enable dragging. Alt plus Left or Right also wo
 ### Analytics
 
 Settings → Analytics compares accounts over local calendar dates. Weeks start Monday. Quotas show the last valid reading in each bin. A later future reset after an expired window confirms a change. Token bars count only same-period increases in a measured account lifetime counter with at most two configured polling intervals between samples. A drop starts a new baseline. Rates need five intervals and ten observed minutes. Missing readings stay blank. CSV and JSON export all numeric readings in the selected accounts and dates to the local application directory. Timestamps use Unix seconds. Nicknames are included. Keep exports private.
+
+### Position
+
+Use Settings → Position to select a work-area anchor or Custom for dragging. Snap distance uses logical pixels. Custom offsets are saved per display name. A missing display falls back to an available work area. Use Ctrl+Alt+D or Show DevMonitor from the tray to clear click-through.
