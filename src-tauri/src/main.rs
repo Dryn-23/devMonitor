@@ -187,6 +187,7 @@ async fn disconnect(app: &AppHandle, id: &str, remove: bool) -> Result<()> {
         return Err("Credential cleanup failed. Profile retained.");
     }
     if remove {
+        d.settings.cards.remove(id);
         d.accounts.retain(|a| a.id != id)
     } else {
         let a = d.edit(id)?;
@@ -218,6 +219,7 @@ async fn perform(app: AppHandle, action: String, payload: Value) -> Result<Strin
         "through" => window::through(&app)?,
         "settings" => settings(&app, payload)?,
         "profile" => edit_profile(&mut c.db.lock().unwrap(), payload)?,
+        "resetLayout" => c.db.lock().unwrap().reset_layout()?,
         "order" => {
             let ids: Vec<String> = serde_json::from_value(payload).map_err(|_| INVALID)?;
             let mut db = c.db.lock().unwrap();

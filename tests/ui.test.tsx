@@ -310,3 +310,19 @@ describe("0.2.0 event-driven widget", () => {
     expect(screen.queryByRole("meter")).toBeNull();
   });
 });
+it("isolates card preferences and enables drag only when editing", () => {
+  const { container } = render(
+    <Dashboard
+      v={{
+        ...view,
+        settings: { ...settings, cards: { a: { noSecondary: true } } },
+      }}
+      now={10}
+    />,
+  );
+  expect(screen.getAllByRole("meter")).toHaveLength(3);
+  expect(container.querySelector("[draggable=true]")).toBeNull();
+  fireEvent.click(screen.getByTitle("Edit layout"));
+  expect(container.querySelectorAll("[draggable=true]")).toHaveLength(2);
+  expect(screen.getByText("Hidden cards")).toBeTruthy();
+});

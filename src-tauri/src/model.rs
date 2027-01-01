@@ -8,11 +8,24 @@ pub fn now() -> i64 {
 pub const INVALID: &str = "Invalid selection or value.";
 pub const DB: &str = "Unable to update local data.";
 pub const AUTH: &str = "Authorization required";
+#[derive(Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct CardStyle {
+    pub accent: String,
+    pub no_secondary: bool,
+    pub no_tokens: bool,
+    pub no_resets: bool,
+}
+pub fn color(v: &str) -> bool {
+    v.len() == 7 && v.starts_with('#') && v[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Settings {
     pub mode: String,
     pub layout: String,
+    #[serde(default)]
+    pub cards: BTreeMap<String, CardStyle>,
     pub max_height: u16,
     pub peek: bool,
     pub theme: String,
@@ -78,6 +91,10 @@ impl Settings {
             || !matches!(s.layout.as_str(), "Narrow" | "Widget" | "Wide")
             || !(180..=760).contains(&s.max_height)
             || !matches!(s.theme.as_str(), "Dark" | "System" | "Light")
+            || s.cards.len() > 32
+            || s.cards.iter().any(|(id, c)| {
+                uuid::Uuid::parse_str(id).is_err() || !c.accent.is_empty() && !color(&c.accent)
+            })
             || s.monitor.len() > 100
             || !(45..=100).contains(&s.opacity)
             || !(90..=125).contains(&s.font)

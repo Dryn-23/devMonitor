@@ -62,7 +62,14 @@ export interface Account {
   last: Snapshot | null;
   next: number;
 }
+export type CardStyle = {
+  accent?: string;
+  noSecondary?: boolean;
+  noTokens?: boolean;
+  noResets?: boolean;
+};
 export interface Settings {
+  cards?: Record<string, CardStyle>;
   mode: "Standard" | "Ultra" | "Detailed";
   layout: "Narrow" | "Widget" | "Wide";
   maxHeight: number;

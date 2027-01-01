@@ -65,6 +65,35 @@ impl Db {
     pub fn edit(&mut self, id: &str) -> Result<&mut Account> {
         self.accounts.iter_mut().find(|a| a.id == id).ok_or(INVALID)
     }
+    pub fn reset_layout(&mut self) -> Result<()> {
+        let mut ids = Vec::new();
+        for row in self
+            .conn
+            .prepare("SELECT id FROM accounts ORDER BY rowid")
+            .map_err(|_| DB)?
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(|_| DB)?
+        {
+            ids.push(row.map_err(|_| DB)?)
+        }
+        let old = self.accounts.clone();
+        let cards = std::mem::take(&mut self.settings.cards);
+        self.accounts
+            .sort_by_key(|a| ids.iter().position(|id| id == &a.id));
+        for a in &mut self.accounts {
+            if a.provider != "github" {
+                a.pinned = false;
+                a.collapsed = false;
+                a.hidden = false;
+            }
+        }
+        if self.persist(None).is_err() {
+            self.accounts = old;
+            self.settings.cards = cards;
+            return Err(DB);
+        }
+        Ok(())
+    }
     pub fn bounds(&self) -> Option<[i32; 4]> {
         self.conn
             .query_row("SELECT value FROM bounds", [], |r| r.get::<_, String>(0))

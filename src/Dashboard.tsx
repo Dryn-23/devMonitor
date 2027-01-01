@@ -11,6 +11,10 @@ import {
   ExternalLink,
   EyeOff,
   History,
+  GripVertical,
+  Settings2,
+  Pencil,
+  Trash2,
   KeyRound,
   Link2,
   LoaderCircle,
@@ -110,6 +114,7 @@ export const Card = memo(function Card({
   const { run, update } = useApp.getState();
   const [menu, open] = useState(false);
   const { data, status } = displayData(a, s, now);
+  const prefs = s.cards?.[a.id];
   const quotas = data?.metrics.filter((m) => m.unit === "%") ?? [];
   const tokens = data?.metrics.find((m) => m.unit === "tokens");
   const ultra = s.mode === "Ultra" || a.collapsed;
@@ -120,6 +125,11 @@ export const Card = memo(function Card({
   }
   return (
     <article
+      style={
+        prefs?.accent
+          ? ({ "--brand": prefs.accent } as React.CSSProperties)
+          : undefined
+      }
       data-ultra={ultra}
       className="card"
       onContextMenu={(e) => {
@@ -172,16 +182,27 @@ export const Card = memo(function Card({
         <small>Cached · {age(data.retrieved, now)}</small>
       )}
       {quotas
-        .slice(0, ultra ? 1 : s.mode === "Detailed" ? undefined : 2)
+        .slice(
+          0,
+          ultra || prefs?.noSecondary
+            ? 1
+            : s.mode === "Detailed"
+              ? undefined
+              : 2,
+        )
         .map((m, i) => (
           <div key={i}>
             {(i === 0 || quotas[i - 1].bucket !== m.bucket) && multi && (
               <small className="block truncate">{m.bucket}</small>
             )}
-            <Meter m={m} s={s} now={now} />
+            <Meter
+              m={!ultra && prefs?.noResets ? { ...m, reset: null } : m}
+              s={s}
+              now={now}
+            />
           </div>
         ))}
-      {!ultra && tokens && (
+      {!ultra && !prefs?.noTokens && tokens && (
         <div className="row total">
           <small>Lifetime tokens</small>
           <b title={tokens.value.toLocaleString()}>{compact(tokens.value)}</b>
@@ -213,7 +234,26 @@ export const Card = memo(function Card({
         </div>
       )}
       {menu && (
-        <div className="menu" onMouseLeave={() => open(false)}>
+        <div
+          className="menu"
+          role="group"
+          aria-label={"Manage " + a.name}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") open(false);
+          }}
+        >
+          <button onClick={() => update("Analytics/" + a.id)}>
+            <History />
+            Analytics
+          </button>
+          <button onClick={() => update("detail/" + a.id)}>
+            <Pencil />
+            Rename
+          </button>
+          <button onClick={() => update("Card/" + a.id)}>
+            <Settings2 />
+            Customize
+          </button>
           <button onClick={() => patch({ pinned: !a.pinned })}>
             <Pin />
             {a.pinned ? "Unpin" : "Pin"}
@@ -235,9 +275,19 @@ export const Card = memo(function Card({
             <RefreshCw />
             Refresh
           </button>
-          <button onClick={() => update("detail/" + a.id)}>
-            <History />
-            Manage
+          <button
+            onClick={() => {
+              open(false);
+              void run("connect", a.id);
+            }}
+            disabled={status === "Synchronizing"}
+          >
+            <Link2 />
+            Reconnect
+          </button>
+          <button className="danger" onClick={() => update("remove/" + a.id)}>
+            <Trash2 />
+            Remove…
           </button>
           <button onClick={() => open(false)}>
             <X />
@@ -361,6 +411,8 @@ const Contributions = memo(function Contributions({
   );
 });
 export function Dashboard({ v, now }: { v: View; now: number }) {
+  const [edit, editing] = useState(false);
+  const [reset, ask] = useState(false);
   const [group, filter] = useState("All");
   const { update, run, save } = useApp.getState();
   const s = v.settings,
@@ -383,6 +435,16 @@ export function Dashboard({ v, now }: { v: View; now: number }) {
   return (
     <>
       <nav className="row filters">
+        <button
+          title="Edit layout"
+          aria-pressed={edit}
+          onClick={() => {
+            editing(!edit);
+            ask(false);
+          }}
+        >
+          <Settings2 />
+        </button>
         {groups.map((g) => (
           <button aria-pressed={g === group} key={g} onClick={() => filter(g)}>
             {g}
@@ -405,6 +467,22 @@ export function Dashboard({ v, now }: { v: View; now: number }) {
           {s.mode}
         </button>
       </nav>
+      {edit && (
+        <div className="edit-strip row wrap">
+          <small>Drag cards · Alt + ← or →</small>
+          <button
+            className="link"
+            onClick={() => {
+              if (!reset) return ask(true);
+              void run("resetLayout");
+              ask(false);
+            }}
+          >
+            {reset ? "Confirm reset and unhide" : "Reset cards"}
+          </button>
+          <button onClick={() => update("Accounts")}>Hidden cards</button>
+        </div>
+      )}
       <section
         className="cards grid grid-cols-2 gap-[6px]"
         data-layout={s.layout || "Widget"}
@@ -413,7 +491,7 @@ export function Dashboard({ v, now }: { v: View; now: number }) {
           <div
             className="min-w-0"
             key={a.id}
-            draggable
+            draggable={edit}
             tabIndex={0}
             aria-label={
               a.name + " · Alt + Left or Right to move within pin group"
@@ -427,6 +505,10 @@ export function Dashboard({ v, now }: { v: View; now: number }) {
               if (next) reorder(a.id, next.id);
             }}
             onDragStart={(e) => {
+              if (!edit) {
+                e.preventDefault();
+                return;
+              }
               dragId.current = a.id;
               e.dataTransfer.effectAllowed = "move";
               e.dataTransfer.setData("application/x-devmonitor-card", a.id);
@@ -456,7 +538,41 @@ export function Dashboard({ v, now }: { v: View; now: number }) {
               dragId.current = "";
             }}
           >
-            <Card a={a} s={s} now={now} />
+            {edit ? (
+              <div className="surface edit-card">
+                <span className="identity">
+                  <GripVertical />
+                  <strong className="truncate">{a.name}</strong>
+                </span>
+                <div className="row">
+                  <button
+                    aria-label={"Pin " + a.name}
+                    aria-pressed={a.pinned}
+                    onClick={() =>
+                      void run("profile", { id: a.id, pinned: !a.pinned })
+                    }
+                  >
+                    <Pin />
+                  </button>
+                  <button
+                    title="Customize"
+                    onClick={() => update("Card/" + a.id)}
+                  >
+                    <Settings2 />
+                  </button>
+                  <button
+                    title="Hide"
+                    onClick={() =>
+                      void run("profile", { id: a.id, hidden: true })
+                    }
+                  >
+                    <EyeOff />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <Card a={a} s={s} now={now} />
+            )}
           </div>
         ))}
 

@@ -137,7 +137,7 @@ export function Panel({ v, now }: { v: View; now: number }) {
   const [name, rename] = useState(
     gh ? s.username : add ? arg || "" : a?.name || "",
   );
-  const [confirm, ask] = useState("");
+  const [confirm, ask] = useState(tab === "remove" ? "remove" : "");
   const [provider, pick] = useState("codex");
   const cap = v.providers.find((p) => p.id === provider);
   const { status, data } = a
@@ -388,7 +388,63 @@ export function Panel({ v, now }: { v: View; now: number }) {
           </button>
         </>
       )}
-      {(gh || a) && (
+      {tab === "Card" && a && (
+        <>
+          <strong>{a.name}</strong>
+          <label>
+            Card accent
+            <input
+              type="color"
+              defaultValue={s.cards?.[a.id]?.accent || s.accent}
+              onBlur={(e) =>
+                void save({
+                  cards: {
+                    ...s.cards,
+                    [a.id]: { ...s.cards?.[a.id], accent: e.target.value },
+                  },
+                })
+              }
+            />
+          </label>
+          {(["noSecondary", "noResets", "noTokens"] as const).map((k, i) => (
+            <label key={k}>
+              {["Secondary limits", "Reset countdowns", "Lifetime tokens"][i]}
+              <input
+                type="checkbox"
+                checked={!s.cards?.[a.id]?.[k]}
+                onChange={(e) =>
+                  void save({
+                    cards: {
+                      ...s.cards,
+                      [a.id]: { ...s.cards?.[a.id], [k]: !e.target.checked },
+                    },
+                  })
+                }
+              />
+            </label>
+          ))}
+          <button
+            className="link"
+            onClick={() => void save({ cards: { ...s.cards, [a.id]: {} } })}
+          >
+            Reset card style
+          </button>
+          <button className="action" onClick={() => update("detail/" + a.id)}>
+            Manage profile
+          </button>
+        </>
+      )}
+      {tab === "remove" && a && (
+        <>
+          <p>
+            Remove {a.name}? This deletes its local history and disconnects this
+            profile.
+          </p>
+          {confirmButton("remove", "Remove")}
+          <button onClick={() => update("")}>Cancel</button>
+        </>
+      )}
+      {(gh || (tab === "detail" && a)) && (
         <>
           <label>
             {gh ? "GitHub username" : "Nickname"}
@@ -533,6 +589,14 @@ export function Panel({ v, now }: { v: View; now: number }) {
                 </div>
               ))}
             </>
+          )}
+          {a && !gh && (
+            <button
+              className="action"
+              onClick={() => update("Analytics/" + a.id)}
+            >
+              View analytics
+            </button>
           )}
           {a && !gh && s.cache && <History a={a} v={v} />}
         </>
