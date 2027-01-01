@@ -49,6 +49,7 @@ pub struct Settings {
     pub rules: BTreeMap<String, NotifyRule>,
     pub github_mode: String,
     pub show_activity: bool,
+    pub check_releases: bool,
     pub mode: String,
     pub layout: String,
     #[serde(default)]
@@ -88,7 +89,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         serde_json::from_value(json!({
- "placement":"Custom","magnet":12,"backdrop":"Solid","customBg":"#141629","bar":4,"speed":320,"borders":true,"shadow":false,"cardOpacity":100,"heatColor":"#4ade80","codexColor":"#818cf8","tight":false,"notifications":true,"quiet":false,"quietStart":22,"quietEnd":7,"cooldown":15,"rules":{},"githubMode":"Compact","showActivity":false,"mode":"Standard","layout":"Widget","maxHeight":760,"peek":false,"theme":"Dark","top":true,"tray":true,"startup":false,"minimized":false,"monitor":"Primary","opacity":100,"dense":true,"font":100,"radius":8,"animate":true,"accent":"#818CF8",
+ "placement":"Custom","magnet":12,"backdrop":"Solid","customBg":"#141629","bar":4,"speed":320,"borders":true,"shadow":false,"cardOpacity":100,"heatColor":"#4ade80","codexColor":"#818cf8","tight":false,"notifications":true,"quiet":false,"quietStart":22,"quietEnd":7,"cooldown":15,"rules":{},"githubMode":"Compact","showActivity":false,"checkReleases":false,"mode":"Standard","layout":"Widget","maxHeight":760,"peek":false,"theme":"Dark","top":true,"tray":true,"startup":false,"minimized":false,"monitor":"Primary","opacity":100,"dense":true,"font":100,"radius":8,"animate":true,"accent":"#818CF8",
  "interval":60,"overrides":{},"auto":true,"cache":true,"pauseOffline":true,"low":30,"critical":10,"alerts":[],"username":"Dryn-23","weeks":32,"heatmap":true,"privateActivity":false,"githubCollapsed":false,"retention":30,"fit":true,"snap":true,"shortcut":true
  })).expect("default settings")
     }
@@ -147,6 +148,7 @@ impl Settings {
                 s.github_mode.as_str(),
                 "Compact" | "Hidden" | "Daily" | "Detailed"
             )
+            || s.monitor.chars().any(char::is_control)
             || !matches!(s.mode.as_str(), "Standard" | "Ultra" | "Detailed")
             || !matches!(s.layout.as_str(), "Narrow" | "Widget" | "Wide")
             || !(180..=760).contains(&s.max_height)

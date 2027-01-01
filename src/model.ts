@@ -69,6 +69,7 @@ export type CardStyle = {
   noResets?: boolean;
 };
 export interface Settings {
+  checkReleases: boolean;
   githubMode: string;
   showActivity: boolean;
   notifications: boolean;

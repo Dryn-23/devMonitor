@@ -874,6 +874,22 @@ export function Panel({ v, now }: { v: View; now: number }) {
       {tab === "About" && (
         <>
           <b>DevMonitor {v.version} · Windows x64</b>
+          <p>
+            Unsigned preview · Install updates manually after verifying their
+            checksums.
+          </p>
+          {toggle("checkReleases", "Check GitHub at launch (daily)")}
+          <div className="row wrap">
+            <button
+              className="action"
+              onClick={() => void run("checkReleases")}
+            >
+              Check now
+            </button>
+            <button className="link" onClick={() => void run("releases")}>
+              Releases ↗
+            </button>
+          </div>
           <p>{v.location}</p>
           {v.providers.map((p) => (
             <p key={p.id}>

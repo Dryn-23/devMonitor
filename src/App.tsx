@@ -37,6 +37,19 @@ export default function App() {
     else d.frame = requestAnimationFrame(send);
   }
   const s = v?.settings;
+  const checked = useRef(false);
+  useEffect(() => {
+    if (!s?.checkReleases || checked.current) return;
+    checked.current = true;
+    const now = Date.now();
+    try {
+      if (now - Number(localStorage.getItem("releaseCheck")) < 86400000) return;
+      localStorage.setItem("releaseCheck", String(now));
+    } catch {
+      return;
+    }
+    void run("checkReleases");
+  }, [run, s?.checkReleases]);
   useEffect(
     () =>
       trackActivity((idle) => {

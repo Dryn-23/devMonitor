@@ -1,3 +1,7 @@
+# 0.3.0 security changes
+
+Optional release discovery requests public metadata over HTTPS from api.github.com with redirects disabled, a size limit and no authentication. It parses numeric version tags only. Manual downloads use the fixed repository releases page. No binary is fetched or executed automatically. A checksum detects corruption. Only a trusted signature can identify a publisher. Analytics exports include nicknames and source labels. CSV text is quoted and formula prefixes are escaped. Protect local reports, screenshots and backups.
+
 # Security review
 
 - The release loads bundled local assets. CSP restricts scripts to self, blocks objects and forms, and restricts webview connections to Tauri IPC. Inline styles allow theme and animation properties. The main-window capability permits event subscription and unsubscription only. A separate drag command validates title-bar offsets and reads the actual pointer location. Brave sign-in uses fixed installation candidates and a single verified HTTPS URL passed directly to the browser without a shell. No frontend filesystem, shell, HTTP or remote-origin permissions are granted.

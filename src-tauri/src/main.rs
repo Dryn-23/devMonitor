@@ -5,6 +5,7 @@ mod db;
 mod model;
 mod providers;
 mod scheduler;
+mod updates;
 mod window;
 use db::Db;
 use model::*;
@@ -276,6 +277,18 @@ async fn perform(app: AppHandle, action: String, payload: Value) -> Result<Strin
         "connectBrave" => scheduler::schedule(&app, Some(id()?), Trigger::Brave)?,
         "disconnect" | "remove" => disconnect(&app, id()?, action == "remove").await?,
         "refresh" => scheduler::schedule(&app, payload.as_str(), Trigger::Manual)?,
+        "checkReleases" => {
+            return Ok(updates::check()
+                .await?
+                .unwrap_or_else(|| "No newer numbered GitHub release found.".into()));
+        }
+        "releases" => app
+            .opener()
+            .open_url(
+                "https://github.com/Dryn-23/devMonitor/releases",
+                None::<&str>,
+            )
+            .map_err(|_| INVALID)?,
         "openGithub" => app
             .opener()
             .open_url(
@@ -318,7 +331,9 @@ async fn perform(app: AppHandle, action: String, payload: Value) -> Result<Strin
     }
     if !matches!(
         action.as_str(),
-        "refresh"
+        "checkReleases"
+            | "releases"
+            | "refresh"
             | "openGithub"
             | "docs"
             | "credentials"
@@ -411,4 +426,16 @@ fn main() {
             }
         }
     });
+}
+#[test]
+fn blocked_profiles_are_never_created() {
+    let path = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    std::fs::create_dir(&path).unwrap();
+    let mut db = Db::open(&path).unwrap();
+    for id in ["claude", "claudeCode", "google"] {
+        assert!(add(&mut db, id, "Example").is_err())
+    }
+    assert!(db.accounts.is_empty());
+    drop(db);
+    std::fs::remove_dir_all(path).unwrap()
 }

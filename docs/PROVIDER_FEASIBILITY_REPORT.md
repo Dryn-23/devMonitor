@@ -1,3 +1,7 @@
+# Provider review for 0.3.0
+
+Codex and GitHub use the existing official clients and identity checks. This release adds no permissions. Claude Desktop, Claude Code and Antigravity stay unavailable for eligibility reasons. The registry returns no method and native creation rejects those profiles. No background authentication is attempted for them. Codex exposes allowance windows and an optional lifetime count. No local sessions or model allocations are inferred. GitHub reports a bounded UTC calendar. The public release metadata check is anonymous and independent of the account credential.
+
 # Provider feasibility
 
 ## 0.2.0 review · 2027-01-01
