@@ -78,7 +78,14 @@ export function Meter({ m, s, now }: { m: Metric; s: Settings; now: number }) {
         <span className="truncate" title={m.bucket}>
           {m.period} left
         </span>
-        <b className={level}>{m.value}%</b>
+        <b className={level}>
+          {m.value < s.low && (
+            <span aria-label={m.value < s.critical ? "Critical" : "Low"}>
+              {m.value < s.critical ? "!! " : "! "}
+            </span>
+          )}
+          {m.value}%
+        </b>
       </div>
       <div
         className="track"

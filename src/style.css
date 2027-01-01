@@ -809,3 +809,30 @@ main .terminal-icon,
 .heatmap .l4 {
   background: var(--heat);
 }
+.menu button {
+  overflow-wrap: anywhere;
+  font-size: clamp(10px, 3.15vw, 12px);
+}
+.menu svg {
+  width: 12px;
+}
+.menu {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.panel input[type="date"] {
+  max-width: 72%;
+}
+.filters button {
+  white-space: nowrap;
+}
+.panel summary {
+  cursor: pointer;
+  padding-block: 4px;
+}
+.panel .card.swatch {
+  padding: 7px;
+  gap: 5px;
+}
+.panel .swatch .track {
+  margin-bottom: 2px;
+}

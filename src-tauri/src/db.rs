@@ -482,3 +482,48 @@ mod tests {
         assert!(db.history(&a.id).is_err());
     }
 }
+#[test]
+fn layout_history_and_notice_isolation() {
+    let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    std::fs::create_dir(&dir).unwrap();
+    let mut d = Db::open(&dir).unwrap();
+    let mut a = Account::new("codex", "First");
+    let mut b = Account::new("codex", "Second");
+    a.identity = "one".into();
+    b.identity = "two".into();
+    d.accounts = vec![a.clone(), b.clone()];
+    let sample = Snapshot::new(&a, "test");
+    d.persist(Some(&sample)).unwrap();
+    d.accounts.reverse();
+    d.accounts[1].hidden = true;
+    d.accounts[0].pinned = true;
+    d.settings.cards.insert(
+        a.id.clone(),
+        CardStyle {
+            accent: "#FFAABB".into(),
+            ..Default::default()
+        },
+    );
+    d.persist(None).unwrap();
+    d.remember("west", 12.5, 81.0);
+    d.remember("east", 9.0, 3.5);
+    for _ in 0..60 {
+        d.record_notice(Some(&a.id), "Low")
+    }
+    drop(d);
+    let mut db = Db::open(&dir).unwrap();
+    assert!(db.accounts[1].hidden && db.accounts[0].pinned);
+    assert_eq!(db.settings.cards[&a.id].accent, "#FFAABB");
+    assert_eq!(db.notices().unwrap().len(), 50);
+    assert_eq!(db.location("west"), Some((12.5, 81.)));
+    db.reset_layout().unwrap();
+    assert_eq!(db.accounts[0].identity, "one");
+    assert_eq!(db.accounts[1].identity, "two");
+    assert!(db.settings.cards.is_empty() && !db.accounts[0].hidden && !db.accounts[1].pinned);
+    assert_eq!(db.history(&a.id).unwrap().len(), 1);
+    db.accounts.remove(0);
+    db.persist(None).unwrap();
+    assert!(db.notices().unwrap().is_empty());
+    drop(db);
+    std::fs::remove_dir_all(dir).unwrap()
+}

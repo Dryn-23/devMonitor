@@ -60,3 +60,27 @@ it("requires repeated confirmed reads before estimating a rate", () => {
   for (let i = 0; i <= 5; i++) c.add(sample(i * 120, i * 10));
   expect(rate([...c.finish().values()][0])).toBe(300);
 });
+it("only confirms a reset when a fresh provider reading advances the window", () => {
+  const c = collect("Daily", 60);
+  for (const [t, reset] of [
+    [0, 30],
+    [60, 30],
+    [120, 180],
+  ]) {
+    const r = sample(t, 0);
+    r.metrics = [
+      {
+        kind: "Remaining",
+        value: 5,
+        period: "5h",
+        bucket: "Core",
+        reset: base + reset,
+        unit: "%",
+      },
+    ];
+    c.add(r);
+  }
+  const [s] = [...c.finish().values()];
+  expect(s.resets).toEqual([base + 30]);
+  expect(rate(s)).toBeNull();
+});

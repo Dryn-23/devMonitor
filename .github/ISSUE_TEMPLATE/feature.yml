@@ -1,0 +1,16 @@
+name: Feature request
+description: Suggest a widget or monitoring improvement.
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What would you like to do?
+      description: Describe the task without personal or account information.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What would a successful result look like?
+    validations:
+      required: true

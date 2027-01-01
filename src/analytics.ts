@@ -71,6 +71,7 @@ export function collect(by: string, interval: number) {
       }
       const cur = { at: row.retrieved, value: m.value, reset: m.reset },
         prev = s.previous;
+      if (!token && cur.reset != null && cur.reset <= cur.at) continue;
       s.previous = cur;
       const label = group(cur.at, by);
       if (token) {

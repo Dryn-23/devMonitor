@@ -168,3 +168,34 @@ pub async fn export_readings(
 fn neutralizes_formulas() {
     assert_eq!(quote(" =1+\"x\""), "\"' =1+\"\"x\"\"\"");
 }
+#[test]
+fn account_pages_exclude_other_readings_and_private_activity() {
+    let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    std::fs::create_dir(&dir).unwrap();
+    let mut db = crate::Db::open(&dir).unwrap();
+    let a = Account::new("codex", "A");
+    let b = Account::new("codex", "B");
+    db.accounts = vec![a.clone(), b.clone()];
+    let mut s = Snapshot::new(&a, "test");
+    s.activity.push(Activity {
+        repo: "hidden".into(),
+        private: true,
+        action: "example".into(),
+        date: "today".into(),
+    });
+    db.persist(Some(&s)).unwrap();
+    let t = s.retrieved;
+    let mut count = 0;
+    scan(&dir, &a, t, t + 1, 512, |row| {
+        count += 1;
+        assert!(row.activity.is_empty());
+        Ok(())
+    })
+    .unwrap();
+    scan(&dir, &b, t, t + 1, 512, |_| Err(DB)).unwrap();
+    scan(&dir, &a, t - 1, t, 512, |_| Err(DB)).unwrap();
+    assert_eq!(count, 1);
+    assert!(scan(&dir, &a, 10, 1, 512, |_| Ok(())).is_err());
+    drop(db);
+    std::fs::remove_dir_all(dir).unwrap();
+}

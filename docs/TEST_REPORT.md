@@ -88,3 +88,7 @@ The setup screenshots below use the default theme. A capture of the live dashboa
 | NOT TESTED | Live PR event | No pull-request entry was present in the sampled feed. There was no independent subscription dashboard comparison for the Codex readings. |
 
 The browser and calendar regression tests include rejection of off-origin URLs, prevention of unattended sign-in, an explicit Brave retry, and 371 continuous days with rejection of a missing date. The final suite passed 13 UI and 16 Rust checks.
+
+## Preview regression checkpoint
+
+All 43 original checks retained. The expanded run passed 27 frontend and 30 native tests, including both isolated CLI checks. Additions cover deliberate editing, independent preferences, calendar visibility, gaps, counter drops, conflicts, rate gating, reset confirmation after stale readings, paginated account isolation, CSV escaping, DPI geometry, style validation, quiet hours, history cleanup, blocked provider creation and update tags. ESLint, TypeScript and release Clippy with warnings denied passed. RustSec advisory RUSTSEC-2026-0752 was resolved for both lockfile versions. Three unmaintained non-Windows dependency warnings remain. npm audit found zero vulnerabilities.

@@ -1,0 +1,24 @@
+name: Bug report
+description: Report an unexpected result with a privacy-safe reproduction.
+body:
+  - type: markdown
+    attributes:
+      value: Do not include passwords, access tokens, device codes, emails, databases, private repositories or usage screenshots. Report security issues privately.
+  - type: input
+    id: environment
+    attributes:
+      label: App version, Windows version and display scaling
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What did you expect and what happened?
+    validations:
+      required: true
