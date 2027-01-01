@@ -34,3 +34,7 @@ Settings → Analytics compares accounts over local calendar dates. Weeks start 
 ### Position
 
 Use Settings → Position to select a work-area anchor or Custom for dragging. Snap distance uses logical pixels. Custom offsets are saved per display name. A missing display falls back to an available work area. Use Ctrl+Alt+D or Show DevMonitor from the tray to clear click-through.
+
+### Appearance
+
+Choose Compact, Ultra-compact or Comfortable density independently of dashboard mode. Preview responds to saved controls. Color and numeric fields commit when leaving the field. The Custom base is tinted for text contrast. Mica requests Windows composition with a CSS tint fallback. Acrylic is omitted to avoid dragging and resizing overhead. Restore appearance keeps individual account overrides.

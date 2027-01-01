@@ -69,6 +69,16 @@ export type CardStyle = {
   noResets?: boolean;
 };
 export interface Settings {
+  backdrop: string;
+  customBg: string;
+  bar: number;
+  speed: number;
+  borders: boolean;
+  shadow: boolean;
+  cardOpacity: number;
+  heatColor: string;
+  codexColor: string;
+  tight: boolean;
   placement: string;
   magnet: number;
   cards?: Record<string, CardStyle>;
@@ -76,7 +86,7 @@ export interface Settings {
   layout: "Narrow" | "Widget" | "Wide";
   maxHeight: number;
   peek: boolean;
-  theme: "Dark" | "Light" | "System";
+  theme: "Dark" | "Light" | "System" | "OLED" | "Custom";
   top: boolean;
   tray: boolean;
   startup: boolean;

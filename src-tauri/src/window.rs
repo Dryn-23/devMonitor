@@ -121,6 +121,17 @@ pub fn through(app: &AppHandle) -> Result<()> {
 pub fn apply(app: &AppHandle, s: &Settings, old: Option<&Settings>) -> Result<()> {
     let c = app.state::<Core>();
     let w = main_window(app);
+    if old.is_none_or(|o| o.shadow != s.shadow) && (s.shadow || old.is_some()) {
+        let _ = w.set_shadow(s.shadow);
+    }
+    if old.is_none_or(|o| o.backdrop != s.backdrop) {
+        use tauri::window::{Effect, EffectsBuilder};
+        if s.backdrop == "Mica" {
+            let _ = w.set_effects(EffectsBuilder::new().effect(Effect::Mica).build());
+        } else if old.is_some_and(|o| o.backdrop == "Mica") {
+            let _ = w.set_effects(None);
+        }
+    }
     if old.is_none_or(|o| o.top != s.top) {
         w.set_always_on_top(s.top).map_err(|_| WIN)?
     }

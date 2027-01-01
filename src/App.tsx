@@ -143,6 +143,9 @@ export default function App() {
   return (
     <main
       data-theme={s.theme}
+      data-backdrop={s.backdrop}
+      data-tight={s.tight}
+      data-borders={s.borders}
       data-layout={s.layout}
       data-peek={s.peek && !panel}
       data-dense={s.dense}
@@ -151,6 +154,12 @@ export default function App() {
       style={
         {
           "--accent": s.accent,
+          "--speed": s.speed + "ms",
+          "--thickness": s.bar + "px",
+          "--custom": s.customBg,
+          "--heat": s.heatColor,
+          "--codex": s.codexColor,
+          "--card-fill": s.cardOpacity + "%",
           "--radius": s.radius + "px",
           fontSize: (11.7 * s.font) / 100,
         } as React.CSSProperties

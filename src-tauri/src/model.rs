@@ -24,6 +24,16 @@ pub fn color(v: &str) -> bool {
 pub struct Settings {
     pub placement: String,
     pub magnet: u8,
+    pub backdrop: String,
+    pub custom_bg: String,
+    pub bar: u8,
+    pub speed: u16,
+    pub borders: bool,
+    pub shadow: bool,
+    pub card_opacity: u8,
+    pub heat_color: String,
+    pub codex_color: String,
+    pub tight: bool,
     pub mode: String,
     pub layout: String,
     #[serde(default)]
@@ -63,7 +73,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         serde_json::from_value(json!({
- "placement":"Custom","magnet":12,"mode":"Standard","layout":"Widget","maxHeight":760,"peek":false,"theme":"Dark","top":true,"tray":true,"startup":false,"minimized":false,"monitor":"Primary","opacity":100,"dense":true,"font":100,"radius":8,"animate":true,"accent":"#818CF8",
+ "placement":"Custom","magnet":12,"backdrop":"Solid","customBg":"#141629","bar":4,"speed":320,"borders":true,"shadow":false,"cardOpacity":100,"heatColor":"#4ade80","codexColor":"#818cf8","tight":false,"mode":"Standard","layout":"Widget","maxHeight":760,"peek":false,"theme":"Dark","top":true,"tray":true,"startup":false,"minimized":false,"monitor":"Primary","opacity":100,"dense":true,"font":100,"radius":8,"animate":true,"accent":"#818CF8",
  "interval":60,"overrides":{},"auto":true,"cache":true,"pauseOffline":true,"low":30,"critical":10,"alerts":[],"username":"Dryn-23","weeks":32,"heatmap":true,"privateActivity":false,"githubCollapsed":false,"retention":30,"fit":true,"snap":true,"shortcut":true
  })).expect("default settings")
     }
@@ -101,10 +111,20 @@ impl Settings {
                 | "Bottom center"
                 | "Bottom right"
         ) || !(1..=64).contains(&s.magnet)
+            || !matches!(s.backdrop.as_str(), "Solid" | "Translucent" | "Mica")
+            || !(2..=9).contains(&s.bar)
+            || !(80..=700).contains(&s.speed)
+            || !(35..=100).contains(&s.card_opacity)
+            || ![&s.custom_bg, &s.heat_color, &s.codex_color]
+                .iter()
+                .all(|v| color(v))
             || !matches!(s.mode.as_str(), "Standard" | "Ultra" | "Detailed")
             || !matches!(s.layout.as_str(), "Narrow" | "Widget" | "Wide")
             || !(180..=760).contains(&s.max_height)
-            || !matches!(s.theme.as_str(), "Dark" | "System" | "Light")
+            || !matches!(
+                s.theme.as_str(),
+                "Dark" | "System" | "Light" | "OLED" | "Custom"
+            )
             || s.cards.len() > 32
             || s.cards.iter().any(|(id, c)| {
                 uuid::Uuid::parse_str(id).is_err() || !c.accent.is_empty() && !color(&c.accent)
@@ -300,4 +320,10 @@ mod validation {
         assert_eq!(s.interval_for("codex"), 60);
         assert!(s.patched(json!({"overrides":{"github":360}})).is_ok());
     }
+}
+#[test]
+fn rejects_unreadable_style_ranges() {
+    let s = Settings::default();
+    assert!(s.patched(json!({"theme":"OLED","bar":7})).is_ok());
+    assert!(s.patched(json!({"speed":20,"customBg":"url()"})).is_err());
 }

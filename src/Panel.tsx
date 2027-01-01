@@ -299,20 +299,94 @@ export function Panel({ v, now }: { v: View; now: number }) {
       )}
       {tab === "Appearance" && (
         <>
-          {choice("theme", "Theme", ["Dark", "Light", "System"])}
+          {choice("theme", "Theme", [
+            "Dark",
+            "Light",
+            "System",
+            "OLED",
+            "Custom",
+          ])}
+          {choice("backdrop", "Backdrop", ["Solid", "Translucent", "Mica"])}
+          <div className="card swatch">
+            <div className="row">
+              <b>Preview</b>
+              <span className="link">Accent</span>
+            </div>
+            <div className="track">
+              <i style={{ width: "65%", color: "var(--codex)" }} />
+            </div>
+          </div>
           <Opacity key={s.opacity} value={s.opacity} />
+          {num("cardOpacity", "Card opacity %", 35, 100)}
+          <label>
+            Density
+            <select
+              value={
+                s.tight ? "Ultra-compact" : s.dense ? "Compact" : "Comfortable"
+              }
+              onChange={(e) =>
+                void save({
+                  tight: e.target.value === "Ultra-compact",
+                  dense: e.target.value !== "Comfortable",
+                })
+              }
+            >
+              {["Ultra-compact", "Compact", "Comfortable"].map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </select>
+          </label>
           {num("font", "Text size %", 90, 125)}
           {num("radius", "Card corners (px)", 0, 16)}
-          {toggle("dense", "Dense cards")}
+          {num("bar", "Meter (px)", 2, 9)}
+          {toggle("borders", "Card borders")}
+          {toggle("shadow", "Window shadow")}
           {toggle("animate", "Animations")}
-          <label>
-            Accent
-            <input
-              type="color"
-              defaultValue={s.accent}
-              onBlur={(e) => void save({ accent: e.target.value })}
-            />
-          </label>
+          {num("speed", "Meter duration (ms)", 80, 700)}
+          {(["accent", "codexColor", "heatColor", "customBg"] as const).map(
+            (key, i) =>
+              key !== "customBg" || s.theme === "Custom" ? (
+                <label key={key}>
+                  {["Accent", "Codex icon", "Heatmap", "Custom base"][i]}
+                  <input
+                    key={s[key]}
+                    type="color"
+                    defaultValue={s[key]}
+                    onBlur={(e) => void save({ [key]: e.target.value })}
+                  />
+                </label>
+              ) : null,
+          )}
+          <p>
+            Mica depends on Windows support. Custom uses a dark tint for
+            contrast.
+          </p>
+          <button
+            className="action"
+            onClick={() =>
+              void save({
+                theme: "Dark",
+                accent: "#818CF8",
+                opacity: 100,
+                dense: true,
+                font: 100,
+                radius: 8,
+                animate: true,
+                backdrop: "Solid",
+                customBg: "#141629",
+                bar: 4,
+                speed: 320,
+                borders: true,
+                shadow: false,
+                cardOpacity: 100,
+                heatColor: "#4ade80",
+                codexColor: "#818cf8",
+                tight: false,
+              })
+            }
+          >
+            Restore appearance
+          </button>
         </>
       )}
       {tab === "Accounts" && (
