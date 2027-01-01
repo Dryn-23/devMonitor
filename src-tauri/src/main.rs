@@ -51,6 +51,10 @@ fn read_view(app: AppHandle) -> Value {
     json!({"settings":d.settings,"accounts":d.accounts.iter().map(Account::view).collect::<Vec<_>>(),"providers":providers::registry(),"monitors":monitors,"location":c.dir,"version":env!("CARGO_PKG_VERSION"),"shortcutReady":c.shortcut.load(Ordering::Relaxed),"through":c.through.load(Ordering::Relaxed),"brave":providers::has_brave()})
 }
 #[tauri::command]
+fn notices(app: AppHandle) -> Result<Vec<(i64, String, String)>> {
+    app.state::<Core>().db.lock().unwrap().notices()
+}
+#[tauri::command]
 fn history(app: AppHandle, id: String) -> Result<Vec<Snapshot>> {
     app.state::<Core>().db.lock().unwrap().history(&id)
 }
@@ -190,6 +194,7 @@ async fn disconnect(app: &AppHandle, id: &str, remove: bool) -> Result<()> {
     }
     if remove {
         d.settings.cards.remove(id);
+        d.settings.rules.remove(id);
         d.accounts.retain(|a| a.id != id)
     } else {
         let a = d.edit(id)?;
@@ -221,6 +226,7 @@ async fn perform(app: AppHandle, action: String, payload: Value) -> Result<Strin
         "through" => window::through(&app)?,
         "settings" => settings(&app, payload)?,
         "profile" => edit_profile(&mut c.db.lock().unwrap(), payload)?,
+        "testNotice" => scheduler::notify(&app, None, "Test", "Test notification from DevMonitor")?,
         "resetLayout" => c.db.lock().unwrap().reset_layout()?,
         "order" => {
             let ids: Vec<String> = serde_json::from_value(payload).map_err(|_| INVALID)?;
@@ -358,6 +364,7 @@ fn main() {
             perform,
             read_view,
             history,
+            notices,
             analytics::readings,
             analytics::export_readings,
             window::fit,

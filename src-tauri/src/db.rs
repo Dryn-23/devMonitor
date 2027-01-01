@@ -21,7 +21,7 @@ impl Db {
             1 => (),
             _ => return Err(DB),
         }
-        conn.execute_batch("CREATE TABLE IF NOT EXISTS placement(screen TEXT PRIMARY KEY,x REAL NOT NULL,y REAL NOT NULL);").map_err(|_| DB)?;
+        conn.execute_batch("CREATE TABLE IF NOT EXISTS notices(account TEXT REFERENCES accounts(id) ON DELETE CASCADE,at INTEGER NOT NULL,kind TEXT NOT NULL);CREATE TABLE IF NOT EXISTS placement(screen TEXT PRIMARY KEY,x REAL NOT NULL,y REAL NOT NULL);").map_err(|_| DB)?;
         let settings = load_settings(&conn)?;
         let mut accounts = vec![];
         {
@@ -94,6 +94,30 @@ impl Db {
             return Err(DB);
         }
         Ok(())
+    }
+    pub fn record_notice(&self, id: Option<&str>, kind: &str) {
+        if self
+            .conn
+            .execute(
+                "INSERT INTO notices(account,at,kind) VALUES(?,?,?)",
+                params![id, now(), kind],
+            )
+            .is_ok()
+        {
+            let _=self.conn.execute("DELETE FROM notices WHERE rowid NOT IN (SELECT rowid FROM notices ORDER BY rowid DESC LIMIT 50)",[]);
+        }
+    }
+    pub fn notices(&self) -> Result<Vec<(i64, String, String)>> {
+        let mut q = self
+            .conn
+            .prepare(
+                "SELECT at,coalesce(account,''),kind FROM notices ORDER BY rowid DESC LIMIT 50",
+            )
+            .map_err(|_| DB)?;
+        q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .map_err(|_| DB)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(|_| DB)
     }
     pub fn location(&self, screen: &str) -> Option<(f64, f64)> {
         self.conn

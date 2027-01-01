@@ -20,9 +20,27 @@ fn backoff(failures: u32, err: Failure) -> i64 {
         _ => base,
     }
 }
+fn quiet(start: u8, end: u8, hour: u8) -> bool {
+    if start <= end {
+        hour >= start && hour < end
+    } else {
+        hour >= start || hour < end
+    }
+}
 fn alert(s: &Settings, a: &mut Account, kind: &str) -> bool {
     let ts = now();
-    if !s.alerts.iter().any(|k| k == kind) || ts - a.notified.get(kind).copied().unwrap_or(0) < 900
+    if !s.notifications || s.rules.get(&a.id).is_some_and(|r| !r.enabled) {
+        return false;
+    }
+    if s.quiet {
+        let mut t = windows_sys::Win32::Foundation::SYSTEMTIME::default();
+        unsafe { windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut t) };
+        if quiet(s.quiet_start, s.quiet_end, t.wHour as u8) {
+            return false;
+        }
+    }
+    if !s.alerts.iter().any(|k| k == kind)
+        || ts - a.notified.get(kind).copied().unwrap_or(0) < i64::from(s.cooldown) * 60
     {
         return false;
     }
@@ -30,21 +48,41 @@ fn alert(s: &Settings, a: &mut Account, kind: &str) -> bool {
     true
 }
 fn event(a: &Account, s: &Settings, snap: &Snapshot) -> Option<&'static str> {
+    if snap.quality != "Measured"
+        || snap.freshness != "Connected"
+        || snap.retrieved.abs_diff(now()) > 120
+    {
+        return None;
+    }
+    let (warn, danger) = s
+        .rules
+        .get(&a.id)
+        .map_or((s.low, s.critical), |r| (r.low, r.critical));
     let mut reset = false;
     let mut low = false;
-    for m in snap.metrics.iter().filter(|m| m.unit == "%") {
+    for m in snap
+        .metrics
+        .iter()
+        .filter(|m| m.unit == "%" && m.kind == "Remaining" && m.value <= 100)
+    {
         let old = a.last.as_ref().and_then(|last| {
+            if last.source != snap.source || last.quality != "Measured" {
+                return None;
+            }
             last.metrics
                 .iter()
                 .find(|x| x.unit == m.unit && x.bucket == m.bucket && x.period == m.period)
         });
-        let crossed = |v: u8| m.value < u64::from(v) && old.is_none_or(|o| o.value >= u64::from(v));
-        if crossed(s.critical) {
+        let crossed =
+            |v: u8| m.value < u64::from(v) && old.is_some_and(|o| o.value >= u64::from(v));
+        if crossed(danger) {
             return Some("Critical");
         }
-        low |= crossed(s.low);
-        reset |=
-            old.is_some_and(|o| o.reset.is_some_and(|r| r <= snap.retrieved) && m.reset > o.reset);
+        low |= crossed(warn);
+        reset |= old.is_some_and(|o| {
+            o.reset.is_some_and(|r| r <= snap.retrieved)
+                && m.reset.is_some_and(|t| t > snap.retrieved)
+        });
     }
     if low {
         Some("Low")
@@ -188,11 +226,17 @@ fn finish(app: &AppHandle, prior: &Account, authorize: bool, outcome: Read<(Stri
     let Ok(a) = db.edit(&prior.id) else { return };
     let success = outcome.is_ok();
     let kind = apply_result(a, prior.enabled, authorize, outcome, &s);
-    let notice = kind.filter(|k| alert(&s, a, k));
+    let kind = match kind {
+        Some("Failure") if a.failures > 1 => None,
+        None if success && prior.failures > 0 && !prior.identity.is_empty() => Some("Restored"),
+        other => other,
+    };
+    let mut notice = kind.filter(|k| alert(&s, a, k));
     if db.sync_result(&prior.id, success).is_err()
         && let Ok(a) = db.edit(&prior.id)
     {
         a.status = "Error".into();
+        notice = None;
         a.message = DB.into()
     }
     let view = db.account(&prior.id).map(Account::view);
@@ -207,16 +251,26 @@ fn finish(app: &AppHandle, prior: &Account, authorize: bool, outcome: Read<(Stri
             "Critical" => "Critical remaining allowance",
             "Low" => "Low remaining allowance",
             "Reset" => "Allowance window reset",
+            "Restored" => "Connection restored",
             "Authorization" => "Reconnect an account",
             _ => "Account refresh failed",
         };
-        let _ = app
-            .notification()
-            .builder()
-            .title("DevMonitor")
-            .body(message)
-            .show();
+        let _ = notify(app, Some(&prior.id), kind, message);
     }
+}
+pub fn notify(app: &AppHandle, id: Option<&str>, kind: &str, message: &str) -> Result<()> {
+    app.notification()
+        .builder()
+        .title("DevMonitor")
+        .body(message)
+        .show()
+        .map_err(|_| "Notification unavailable.")?;
+    app.state::<Core>()
+        .db
+        .lock()
+        .unwrap()
+        .record_notice(id, kind);
+    Ok(())
 }
 fn apply_result(
     a: &mut Account,
@@ -227,7 +281,16 @@ fn apply_result(
 ) -> Option<&'static str> {
     match outcome {
         Ok((identity, snap)) => {
-            let kind = event(a, s, &snap);
+            let kind = if s.alerts.is_empty() {
+                None
+            } else {
+                let mut current = snap.numeric();
+                current.freshness = snap.freshness.clone();
+                current
+                    .metrics
+                    .retain(|m| m.reset.is_none_or(|t| t > now()));
+                event(a, s, &current)
+            };
             a.status = "Connected".into();
             a.message.clear();
             a.enabled = true;
@@ -366,6 +429,28 @@ mod tests {
         assert_eq!(event(&account, &s, &snap), Some("Reset"));
         snap.metrics[0].bucket = "second".into();
         assert_eq!(event(&account, &s, &snap), None);
+    }
+    #[test]
+    fn overnight_quiet_and_stale_suppression() {
+        assert!(quiet(22, 7, 23) && quiet(22, 7, 0) && !quiet(22, 7, 7) && !quiet(7, 18, 18));
+        let mut a = Account::new("codex", "Test");
+        let mut s = Settings::default();
+        s.alerts.push("Low".into());
+        s.notifications = false;
+        assert!(!alert(&s, &mut a, "Low"));
+        let mut snap = Snapshot::new(&a, "source");
+        snap.metrics.push(Metric {
+            unit: "%".into(),
+            kind: "Remaining".into(),
+            period: "5h".into(),
+            bucket: "one".into(),
+            value: 41,
+            reset: None,
+        });
+        a.last = Some(snap.clone());
+        snap.metrics[0].value = 21;
+        snap.freshness = "Stale".into();
+        assert_eq!(event(&a, &s, &snap), None);
     }
     #[test]
     fn retries_and_alert_throttle() {

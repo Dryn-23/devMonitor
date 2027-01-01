@@ -20,6 +20,88 @@ import {
 } from "./model";
 import { useApp } from "./store";
 const Analytics = lazy(() => import("./AnalyticsPanel"));
+function NoticeList({ v }: { v: View }) {
+  const [entries, set] = useState<[number, string, string][]>([]);
+  const save = useApp((s) => s.save),
+    s = v.settings;
+  function refresh() {
+    void invoke<[number, string, string][]>("notices")
+      .then(set)
+      .catch(() => set([]));
+  }
+  useEffect(refresh, []);
+  return (
+    <>
+      <h3>Account overrides</h3>
+      {v.accounts.map((a) => {
+        const rule = s.rules[a.id] ?? {
+          enabled: true,
+          low: s.low,
+          critical: s.critical,
+        };
+        function apply(p: Partial<typeof rule>) {
+          void save({ rules: { ...s.rules, [a.id]: { ...rule, ...p } } });
+        }
+        return (
+          <details key={a.id}>
+            <summary>
+              {a.name} · {rule.enabled ? "Enabled" : "Muted"}
+            </summary>
+            <label>
+              Allow alerts
+              <input
+                type="checkbox"
+                checked={rule.enabled}
+                onChange={() => apply({ enabled: !rule.enabled })}
+              />
+            </label>
+            {a.provider === "codex" &&
+              (["low", "critical"] as const).map((k) => (
+                <label key={k}>
+                  {k} below %
+                  <input
+                    type="number"
+                    key={rule[k]}
+                    min={1}
+                    max={100}
+                    defaultValue={rule[k]}
+                    onBlur={(e) => {
+                      if (e.target.valueAsNumber !== rule[k])
+                        apply({ [k]: e.target.valueAsNumber });
+                    }}
+                  />
+                </label>
+              ))}
+            <button
+              className="link"
+              onClick={() => {
+                const rules = { ...s.rules };
+                delete rules[a.id];
+                void save({ rules });
+              }}
+            >
+              Use defaults
+            </button>
+          </details>
+        );
+      })}
+      <button
+        className="action"
+        onClick={() => void useApp.getState().run("testNotice").then(refresh)}
+      >
+        Send a test notification
+      </button>
+      <h3>Recent requests</h3>
+      {!entries.length && <small>No notification history.</small>}
+      {entries.map(([t, id, k], i) => (
+        <p key={i}>
+          {stamp(t)} ·{" "}
+          {v.accounts.find((a) => a.id === id)?.name ?? "DevMonitor"} · {k}
+        </p>
+      ))}
+    </>
+  );
+}
 const categories = [
   "Analytics",
   "General",
@@ -742,9 +824,28 @@ export function Panel({ v, now }: { v: View; now: number }) {
       )}
       {tab === "Notifications" && (
         <>
+          {toggle("notifications", "Allow selected alerts")}
+          <p>
+            Off until you select events. Thresholds use verified allowances.
+          </p>
+          {num("cooldown", "Cooldown (min)", 1, 1440)}
+          {toggle("quiet", "Quiet hours · local")}
+          {s.quiet && (
+            <>
+              {num("quietStart", "From hour", 0, 23)}
+              {num("quietEnd", "Until hour", 0, 23)}
+            </>
+          )}
           {num("low", "Low below %", s.critical + 1, 100)}
           {num("critical", "Critical below %", 1, s.low - 1)}
-          {["Low", "Critical", "Reset", "Authorization", "Failure"].map((k) => (
+          {[
+            "Low",
+            "Critical",
+            "Reset",
+            "Authorization",
+            "Failure",
+            "Restored",
+          ].map((k) => (
             <label key={k}>
               {k}
               <input
@@ -760,6 +861,7 @@ export function Panel({ v, now }: { v: View; now: number }) {
               />
             </label>
           ))}
+          <NoticeList v={v} />
         </>
       )}
       {tab === "About" && (

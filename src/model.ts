@@ -69,6 +69,12 @@ export type CardStyle = {
   noResets?: boolean;
 };
 export interface Settings {
+  notifications: boolean;
+  quiet: boolean;
+  quietStart: number;
+  quietEnd: number;
+  cooldown: number;
+  rules: Record<string, { enabled: boolean; low: number; critical: number }>;
   backdrop: string;
   customBg: string;
   bar: number;

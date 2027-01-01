@@ -38,3 +38,7 @@ Use Settings → Position to select a work-area anchor or Custom for dragging. S
 ### Appearance
 
 Choose Compact, Ultra-compact or Comfortable density independently of dashboard mode. Preview responds to saved controls. Color and numeric fields commit when leaving the field. The Custom base is tinted for text contrast. Mica requests Windows composition with a CSS tint fallback. Acrylic is omitted to avoid dragging and resizing overhead. Restore appearance keeps individual account overrides.
+
+### Notifications
+
+No automatic events are selected on new installations. Select event types and optionally override account thresholds. Low and critical require a downward crossing on current measured readings. Resets require a later window after expiry. Quiet hours use local time, end exclusive. Identical hours disable the quiet interval. The cooldown applies per account and event. Test sends one explicit request. History retains 50 local requests. Windows can suppress delivery.
