@@ -68,11 +68,39 @@ fn opacity(w: &WebviewWindow, percent: u8) -> Result<()> {
     }
     Ok(())
 }
+#[tauri::command]
+pub fn webview_idle(window: WebviewWindow, idle: bool) {
+    memory_target(&window, idle);
+}
+fn memory_target(w: &WebviewWindow, idle: bool) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW as LOW,
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL as NORMAL, ICoreWebView2_19,
+    };
+    use windows_core::Interface;
+    // Run on WebView2's UI thread. Older runtimes may lack this interface.
+    let _ = w.with_webview(move |platform| unsafe {
+        if let Ok(web) = platform
+            .controller()
+            .CoreWebView2()
+            .and_then(|core| core.cast::<ICoreWebView2_19>())
+        {
+            let _ = web.SetMemoryUsageTargetLevel(if idle { LOW } else { NORMAL });
+        }
+    });
+}
+pub fn hide(app: &AppHandle) -> Result<()> {
+    let w = main_window(app);
+    w.hide().map_err(|_| WIN)?;
+    memory_target(&w, true);
+    Ok(())
+}
 pub fn recover(app: &AppHandle) {
     let w = main_window(app);
     let _ = w.set_ignore_cursor_events(false);
     let c = app.state::<Core>();
     c.through.store(false, Ordering::Relaxed);
+    memory_target(&w, false);
     let _ = w.show();
     let _ = w.unminimize();
     let _ = w.set_focus();
@@ -259,7 +287,9 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         .separator()
         .text("refresh", "Refresh all accounts")
         .text("top", "Always on top")
-        .text("mode", "Compact mode")
+        .text("mode", "Toggle ultra-compact")
+        .text("sync", "Pause / resume auto-sync")
+        .text("reset", "Restore 340 px width")
         .text("through", "Click-through mode")
         .text("settings", "Settings")
         .separator()
@@ -287,13 +317,20 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
             match e.id.as_ref() {
                 "show" => recover(app),
                 "hide" => {
-                    let _ = main_window(app).hide();
+                    let _ = hide(app);
                 }
                 "settings" => {
                     recover(app);
                     let _ = app.emit("settings", ());
                 }
-                "refresh" => crate::scheduler::refresh(app),
+                "refresh" => return crate::scheduler::refresh(app),
+                "sync" => {
+                    let _ = settings(app, serde_json::json!({"auto":!s.auto}));
+                }
+                "reset" => {
+                    position(&main_window(app), &s.monitor, None, false);
+                    recover(app);
+                }
                 "top" => {
                     let _ = settings(app, serde_json::json!({"top":!s.top}));
                 }
@@ -319,6 +356,8 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let _ = apply(app, &s, None);
     if !s.minimized {
         w.show()?
+    } else {
+        memory_target(&w, true);
     }
     Ok(())
 }

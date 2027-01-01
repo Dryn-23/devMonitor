@@ -1,4 +1,36 @@
-# DevMonitor 0.1.1 acceptance
+# DevMonitor 0.2.0 acceptance
+
+**Unsigned Windows preview, installed and running.** The target of 150 MB across the whole process tree remains open. Personal, Project and Dryn-23 continued syncing without another sign-in. All earlier history records and account settings were preserved. No remote push was made.
+
+| Area | Status | Finding |
+| --- | --- | --- |
+| Source and packaging | Pass | Local x64 per-user NSIS update, installer exit 0, installed version 0.2.0, database unchanged during both installations |
+| CPU and RAM | Partial | Full tree over matched 130-second runs. CPU 0.466% → 0.357%. Mean private working set 149.18 → 72.33 MiB. Summed working sets 521.81 → 276.17 MiB. Cold CLI launch still peaked above 1 GiB private. |
+| Codex | Pass for existing sessions | Two distinct authenticated accounts. Each live refresh bound to its own profile. Brave login path covered by existing checks. No new sign-in requested. |
+| GitHub | Pass | All six computed statistics matched the returned 370-day calendar. Expanded and collapsed states verified. |
+| Claude and Antigravity | Unavailable | Provider eligibility rules prevent activation here. No account access, quota estimates, token inference or fake credit values. |
+| Widget | Pass within tested scope | 340 px width, two AI cards per row, three layouts, auto height, collapsible calendar, opacity slider, drag and keyboard order, tray controls |
+| Tests | Pass | 21 frontend and 22 Rust tests. The original 29 are included. ESLint, type check, release Clippy and production build passed. |
+| Reliability | Partial | App restart, four refreshes while hidden and more than 25 minutes of live authenticated operation verified. Network recovery, time jumps and one day of database writes were simulated. A physical network interruption, Windows reboot, real sleep/resume and overnight run remain unverified. |
+
+## Local deliverables
+
+The release folder is `C:\Code\desktop\DevMonitor`. The installed executable is `C:\Users\Admin\AppData\Local\DevMonitor\devmonitor.exe`. Existing startup and start-minimized preferences remain enabled. To show the widget use Ctrl + Alt + D or open it again.
+
+- [Windows installer](../artifacts/DevMonitor_0.2.0_x64-setup.exe) · [Portable x64 ZIP](../artifacts/DevMonitor_0.2.0_x64-portable.zip) · [SHA-256 checksums](../artifacts/0.2.0/SHA256SUMS.txt)
+- [Performance and methodology](PERFORMANCE_REPORT.md) · [Regression results](TEST_REPORT.md) · [Provider feasibility](PROVIDER_FEASIBILITY_REPORT.md) · [Build guide](DEVELOPMENT_GUIDE.md)
+- [Before](../artifacts/0.2.0/0.1.1-before.jpg) · [Detailed](../artifacts/0.2.0/0.2.0-dashboard.jpg) · [Collapsed GitHub](../artifacts/0.2.0/0.2.0-collapsed.jpg) · [Ultra](../artifacts/0.2.0/0.2.0-ultra.jpg)
+
+Screenshots and raw performance files are local, outside Git. Live account readings vary across captures. The executable and archives are unsigned. Verify the installer hash before moving it to another machine.
+
+```text
+5E46EC73A0CC9275803DBE55BCFE11C42B2D808F2512CBE402F8C3B26C90196B  DevMonitor_0.2.0_x64-setup.exe
+409F5BB73694B1B472AAAAD1C64160E64943E955DA9FFC1FE4D491CB74EB8A04  DevMonitor_0.2.0_x64-portable.zip
+```
+
+---
+
+# Historical acceptance · 0.1.1
 
 **Release decision · Preview only.** The Windows widget is installed. Three distinct Codex accounts were verified concurrently during the Brave login test. The final dashboard displays Personal and Project with the Dryn-23 GitHub calendar. Provider eligibility, memory and extended testing still limit release readiness. No signing claim is made.
 

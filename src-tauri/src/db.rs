@@ -82,6 +82,43 @@ impl Db {
         }
         Ok(())
     }
+    // The scheduler changes only one profile. Avoid serializing the other
+    // accounts, rewriting settings, or scanning account IDs on every poll.
+    pub fn sync_result(&self, id: &str, success: bool) -> Result<()> {
+        let a = self.account(id)?;
+        let tx = self.conn.unchecked_transaction().map_err(|_| DB)?;
+        let profile = serde_json::to_string(a).map_err(|_| DB)?;
+        let updated = if success {
+            let snap = a
+                .last
+                .as_ref()
+                .filter(|s| s.account == a.id && s.provider == a.provider)
+                .ok_or(DB)?;
+            let n = tx
+                .execute(
+                    "UPDATE accounts SET profile=?,latest=? WHERE id=?",
+                    params![profile, serde_json::to_string(snap).map_err(|_| DB)?, id],
+                )
+                .map_err(|_| DB)?;
+            insert(&tx, snap)?;
+            tx.execute(
+                "DELETE FROM history WHERE at < ?",
+                [now() - 86400 * i64::from(self.settings.retention)],
+            )
+            .map_err(|_| DB)?;
+            n
+        } else {
+            tx.execute(
+                "UPDATE accounts SET profile=? WHERE id=?",
+                params![profile, id],
+            )
+            .map_err(|_| DB)?
+        };
+        if updated != 1 {
+            return Err(DB);
+        }
+        tx.commit().map_err(|_| DB)
+    }
     pub fn persist(&self, sample: Option<&Snapshot>) -> Result<()> {
         let tx = self.conn.unchecked_transaction().map_err(|_| DB)?;
         tx.execute(
@@ -91,7 +128,7 @@ impl Db {
         .map_err(|_| DB)?;
         for (i, a) in self.accounts.iter().enumerate() {
             tx.execute("INSERT INTO accounts VALUES(?1,?2,?3,?4) ON CONFLICT(id) DO UPDATE SET priority=?2,profile=?3,latest=?4",
- params![a.id,i as i64,json!(a).to_string(),a.last.as_ref().map(|s|json!(s).to_string())]).map_err(|_|DB)?;
+ params![a.id,i as i64,serde_json::to_string(a).map_err(|_|DB)?,a.last.as_ref().map(serde_json::to_string).transpose().map_err(|_|DB)?]).map_err(|_|DB)?;
         }
         let ids: Vec<_> = self.accounts.iter().map(|a| &a.id).collect();
         tx.execute(
@@ -210,7 +247,11 @@ impl Db {
 fn insert(c: &Connection, s: &Snapshot) -> Result<()> {
     c.execute(
         "INSERT OR REPLACE INTO history VALUES(?,?,?)",
-        params![s.account, s.retrieved, json!(s.numeric()).to_string()],
+        params![
+            s.account,
+            s.retrieved,
+            serde_json::to_string(&s.numeric()).map_err(|_| DB)?
+        ],
     )
     .map(|_| ())
     .map_err(|_| DB)
@@ -241,6 +282,68 @@ fn validate(path: &Path) -> Result<Connection> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn simulated_day_keeps_all_samples_and_bounds_chart_reads() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(include_str!("../migrations/001.sql"))
+            .unwrap();
+        let mut db = Db {
+            conn: db,
+            settings: Settings::default(),
+            accounts: vec![Account::new("codex", "one"), Account::new("codex", "two")],
+        };
+        db.persist(None).unwrap();
+        let base = now() - 86400;
+        for minute in 0..1440 {
+            for i in 0..2 {
+                let a = &mut db.accounts[i];
+                let id = a.id.clone();
+                let mut snapshot = Snapshot::new(a, "test");
+                snapshot.retrieved = base + minute * 60;
+                a.last = Some(snapshot);
+                db.sync_result(&id, true).unwrap();
+            }
+        }
+        let rows: i64 = db
+            .conn
+            .query_row("SELECT count(*) FROM history", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(rows, 2880);
+        for a in &db.accounts {
+            let chart = db.history(&a.id).unwrap();
+            assert_eq!(chart.len(), 96);
+            assert!(chart.iter().all(|s| s.account == a.id));
+            assert_eq!(chart.last().unwrap().retrieved, base + 1439 * 60);
+        }
+    }
+    #[test]
+    fn single_account_sync_leaves_others_alone_and_preserves_last_on_failure() {
+        let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir(&dir).unwrap();
+        let mut db = Db::open(&dir).unwrap();
+        let mut a = Account::new("codex", "A");
+        let b = Account::new("github", "B");
+        a.identity = "bound".into();
+        a.enabled = true;
+        db.accounts = vec![a.clone(), b.clone()];
+        db.persist(None).unwrap();
+        db.edit(&b.id).unwrap().name = "unsaved".into();
+        db.edit(&a.id).unwrap().last = Some(Snapshot::new(&b, "mismatch"));
+        assert!(db.sync_result(&a.id, true).is_err());
+        db.edit(&a.id).unwrap().last = Some(Snapshot::new(&a, "test"));
+        db.sync_result(&a.id, true).unwrap();
+        db.edit(&a.id).unwrap().status = "Offline".into();
+        db.sync_result(&a.id, false).unwrap();
+        drop(db);
+        let db = Db::open(&dir).unwrap();
+        let row = db.account(&a.id).unwrap();
+        assert_eq!(row.identity, "bound");
+        assert_eq!(row.status, "Offline");
+        assert_eq!(row.last.as_ref().unwrap().freshness, "Cached");
+        assert_eq!(db.history(&a.id).unwrap().len(), 1);
+        assert_eq!(db.account(&b.id).unwrap().name, "B");
+        assert!(db.history(&b.id).unwrap().is_empty());
+    }
     #[test]
     fn history_is_bounded_in_order_and_excludes_activity() {
         let path = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());

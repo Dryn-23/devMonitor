@@ -25,6 +25,9 @@ struct Core {
     db: Mutex<Db>,
     jobs: Mutex<HashMap<String, tauri::async_runtime::JoinHandle<()>>>,
     slots: Semaphore,
+    sessions: providers::Sessions,
+    reads: tokio::sync::Mutex<()>,
+    wake: tokio::sync::Notify,
     login: tokio::sync::Mutex<()>,
     shortcut: AtomicBool,
     through: AtomicBool,
@@ -100,6 +103,10 @@ fn settings(app: &AppHandle, p: Value) -> Result<()> {
         let _ = window::apply(app, &old, Some(&s));
         return Err(DB);
     }
+    if !s.auto || s.interval_for("codex") > 120 {
+        c.sessions.clear();
+    }
+    c.wake.notify_one();
     Ok(())
 }
 fn edit_profile(db: &mut Db, p: Value) -> Result<()> {
@@ -161,6 +168,7 @@ async fn disconnect(app: &AppHandle, id: &str, remove: bool) -> Result<()> {
         a.enabled = false;
         previous
     };
+    c.sessions.forget(id);
     let result = if a.provider == "codex"
         && a.identity.is_empty()
         && a.message.contains("CLI was not found")
@@ -199,10 +207,10 @@ async fn perform(app: AppHandle, action: String, payload: Value) -> Result<Strin
     match action.as_str() {
         "exit" => app.exit(0),
         "resetWindow" => window::position(&w, &c.settings().monitor, None, false),
-        "hide" => w.hide().map_err(|_| INVALID)?,
+        "hide" => window::hide(&app)?,
         "close" => {
             if c.settings().tray {
-                w.hide().map_err(|_| INVALID)?
+                window::hide(&app)?
             } else {
                 app.exit(0)
             }
@@ -291,11 +299,25 @@ async fn perform(app: AppHandle, action: String, payload: Value) -> Result<Strin
         "restore" => {
             let old = c.settings();
             c.db.lock().unwrap().restore(&c.dir)?;
+            c.sessions.clear();
+            c.wake.notify_one();
             window::apply(&app, &c.settings(), Some(&old))?;
         }
         _ => return Err(INVALID),
     }
-    changed(&app);
+    if !matches!(
+        action.as_str(),
+        "refresh"
+            | "openGithub"
+            | "docs"
+            | "credentials"
+            | "exit"
+            | "hide"
+            | "close"
+            | "resetWindow"
+    ) {
+        changed(&app);
+    }
     Ok(String::new())
 }
 fn main() {
@@ -316,6 +338,9 @@ fn main() {
                 db: Mutex::new(db),
                 jobs: Mutex::new(HashMap::new()),
                 slots: Semaphore::new(3),
+                sessions: providers::Sessions::default(),
+                reads: tokio::sync::Mutex::new(()),
+                wake: tokio::sync::Notify::new(),
                 login: tokio::sync::Mutex::new(()),
                 shortcut: AtomicBool::new(false),
                 through: AtomicBool::new(false),
@@ -330,6 +355,7 @@ fn main() {
             read_view,
             history,
             window::fit,
+            window::webview_idle,
             window::drag_widget
         ])
         .on_window_event(|w, event| {
@@ -339,7 +365,7 @@ fn main() {
             match event {
                 WindowEvent::CloseRequested { api, .. } if c.settings().tray => {
                     api.prevent_close();
-                    let _ = w.hide();
+                    let _ = window::hide(w.app_handle());
                 }
                 WindowEvent::Resized(_)
                 | WindowEvent::Moved(_)
@@ -364,6 +390,7 @@ fn main() {
         if let RunEvent::Exit = event {
             let c = app.state::<Core>();
             c.slots.close();
+            c.sessions.clear();
             for (_, j) in c.jobs.lock().unwrap().drain() {
                 j.abort()
             }

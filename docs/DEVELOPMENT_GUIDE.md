@@ -20,7 +20,7 @@ cargo test --locked --release --features tauri/custom-protocol --manifest-path s
 npm.cmd run tauri dev
 ```
 
-The optional CLI test uses a new temporary home, makes an unauthenticated account read and never starts login. Append `-- --include-ignored` to the cargo test command when the configured Codex npm binary exists. Run npm audit and cargo audit against src-tauri/Cargo.lock as separate release checks. The RustSec scanner is an external development tool.
+The optional CLI tests use fresh temporary homes to check unauthenticated account reads and profile-scoped process reuse. Neither starts login. Append `-- --include-ignored` to the cargo test command when the configured Codex npm binary exists. Run npm audit and cargo audit against src-tauri/Cargo.lock as separate release checks. The RustSec scanner is an external development tool.
 
 ## Distribution
 
@@ -28,4 +28,4 @@ Close DevMonitor before building. Windows locks the loaded executable and WebVie
 
 The NSIS package is a per-user install. The [Windows installer guide](https://v2.tauri.app/distribute/windows-installer/) describes bundler options. There is no signing certificate, auto-updater, cloud deployment or remote Git push. Do not publish builds from this workspace without review.
 
-Use `./scripts/measure.ps1` with a single running instance to record the process tree. The script measures Windows memory and CPU counters. It records no process command lines or tokens.
+Use `./scripts/tree.ps1 -Seconds 130 -IntervalMs 200 -Output artifacts\run.csv` with one instance on a current 64-bit Windows installation and PowerShell 7. Read previous runs with `node.exe scripts/summary.mjs artifacts/run.csv`. Each process frame contains elapsed milliseconds, CPU count, PID, component, working set bytes, private working set bytes, commit bytes and CPU deltas in units of 100 ns. The legacy measure.ps1 script cannot compare CPU reliably across process turnover.

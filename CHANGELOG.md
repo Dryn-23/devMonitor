@@ -1,5 +1,12 @@
 # Changes
 
+## 0.2.0 · Windows preview · 2027-01-01
+
+- Reuse up to two isolated CLI processes for frequent reads, serialize ordinary Codex jobs and schedule work from account deadlines.
+- Update one account per sync transaction and send incremental UI events. Keep the GitHub calendar stable across unrelated refreshes.
+- Use native web animations, reset indicators and a slimmer Ultra layout. Add an opacity slider, keyboard reordering, tray sync control and a 340 px restore action.
+- Add process-tree instrumentation, release measurements, isolation, recovery and simulated-day tests. Keep Claude and Antigravity unavailable under the applicable eligibility rules.
+
 ## 0.1.1 · Windows preview · 2027-01-01 UTC
 
 - Added explicit Brave sign-in for new and unlinked Codex profiles. The default Windows handler is unchanged.

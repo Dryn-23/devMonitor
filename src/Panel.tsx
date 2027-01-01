@@ -32,9 +32,17 @@ function History({ a, v }: { a: Account; v: View }) {
   const [history, set] = useState<Snapshot[]>([]);
   const [key, choose] = useState("");
   useEffect(() => {
+    let current = true;
     invoke<Snapshot[]>("history", { id: a.id })
-      .then(set)
-      .catch(() => set([]));
+      .then((rows) => {
+        if (current) set(rows);
+      })
+      .catch(() => {
+        if (current) set([]);
+      });
+    return () => {
+      current = false;
+    };
   }, [a.id, a.last?.retrieved]);
   const label = (m: Snapshot["metrics"][number]) =>
     m.bucket + " · " + m.kind + " · " + m.period;
@@ -86,8 +94,36 @@ function History({ a, v }: { a: Account; v: View }) {
     </>
   );
 }
+function Opacity({ value }: { value: number }) {
+  const [pending, preview] = useState(value);
+  const save = useApp((s) => s.save);
+  function commit(n: number) {
+    if (n !== value)
+      void save({ opacity: n }).then((ok) => {
+        if (!ok) preview(value);
+      });
+  }
+  return (
+    <label className="opacity">
+      Window opacity
+      <input
+        type="range"
+        min={45}
+        max={100}
+        value={pending}
+        aria-valuetext={pending + "%"}
+        onChange={(e) => preview(e.target.valueAsNumber)}
+        onPointerUp={(e) => commit(e.currentTarget.valueAsNumber)}
+        onKeyUp={(e) => commit(e.currentTarget.valueAsNumber)}
+        onPointerCancel={() => preview(value)}
+      />
+      <output>{pending}%</output>
+    </label>
+  );
+}
 export function Panel({ v, now }: { v: View; now: number }) {
-  const { panel, update, save, run } = useApp();
+  const panel = useApp((state) => state.panel);
+  const { update, save, run } = useApp.getState();
   const [tab, arg] = panel.split("/");
   const s = v.settings,
     gh = tab === "GitHub",
@@ -95,7 +131,9 @@ export function Panel({ v, now }: { v: View; now: number }) {
   const a = v.accounts.find((a) =>
     gh ? a.provider === "github" : a.id === arg,
   );
-  const ai = v.accounts.filter((b) => b.provider !== "github");
+  const ai = v.accounts
+    .filter((b) => b.provider !== "github")
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned));
   const [name, rename] = useState(
     gh ? s.username : add ? arg || "" : a?.name || "",
   );
@@ -230,7 +268,7 @@ export function Panel({ v, now }: { v: View; now: number }) {
       {tab === "Appearance" && (
         <>
           {choice("theme", "Theme", ["Dark", "Light", "System"])}
-          {num("opacity", "Window opacity %", 45, 100)}
+          <Opacity key={s.opacity} value={s.opacity} />
           {num("font", "Text size %", 90, 125)}
           {num("radius", "Card corners (px)", 0, 16)}
           {toggle("dense", "Dense cards")}
@@ -263,7 +301,7 @@ export function Panel({ v, now }: { v: View; now: number }) {
               {[-1, 1].map((d) => (
                 <button
                   key={d}
-                  disabled={!ai[i + d]}
+                  disabled={!ai[i + d] || ai[i + d].pinned !== b.pinned}
                   title={d < 0 ? "Move up" : "Move down"}
                   onClick={() =>
                     void run("order", arrange(v.accounts, b.id, ai[i + d].id))

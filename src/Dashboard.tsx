@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useState, memo, useRef } from "react";
 import {
-  Activity,
+  PanelsTopLeft,
+  TimerReset,
+  Terminal,
   ArrowRight,
   Check,
   ChevronDown,
@@ -20,7 +22,7 @@ import {
   Github,
   SquareTerminal,
 } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+
 import {
   age,
   arrange,
@@ -82,35 +84,43 @@ export function Meter({ m, s, now }: { m: Metric; s: Settings; now: number }) {
         aria-valuemin={0}
         aria-valuemax={100}
       >
-        <motion.i
+        <i
           className={level}
-          initial={false}
-          animate={{ width: m.value + "%" }}
+          style={{ transform: "scaleX(" + m.value / 100 + ")" }}
         />
       </div>
       {m.reset != null && (
-        <small title={stamp(m.reset)}>Reset · {countdown(m.reset, now)}</small>
+        <small className="reset-time" title={"Reset · " + stamp(m.reset)}>
+          <TimerReset aria-hidden="true" /> {countdown(m.reset, now)}{" "}
+          <span className="sr-only">until reset</span>
+        </small>
       )}
     </div>
   );
 }
-export function Card({ a, s, now }: { a: Account; s: Settings; now: number }) {
-  const { run, update } = useApp();
+export const Card = memo(function Card({
+  a,
+  s,
+  now,
+}: {
+  a: Account;
+  s: Settings;
+  now: number;
+}) {
+  const { run, update } = useApp.getState();
   const [menu, open] = useState(false);
   const { data, status } = displayData(a, s, now);
   const quotas = data?.metrics.filter((m) => m.unit === "%") ?? [];
   const tokens = data?.metrics.find((m) => m.unit === "tokens");
   const ultra = s.mode === "Ultra" || a.collapsed;
+  const multi = quotas.some((q) => q.bucket !== quotas[0].bucket);
   function patch(changes: Partial<Account>) {
     open(false);
     void run("profile", { id: a.id, ...changes });
   }
   return (
-    <motion.article
-      layout
-      initial={{ opacity: 0, y: 3 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0 }}
+    <article
+      data-ultra={ultra}
       className="card"
       onContextMenu={(e) => {
         e.preventDefault();
@@ -123,9 +133,28 @@ export function Card({ a, s, now }: { a: Account; s: Settings; now: number }) {
           onClick={() => update("detail/" + a.id)}
           title={"Codex · " + a.name}
         >
-          <SquareTerminal className="brand" />
+          <span className="terminal-icon">
+            <Terminal />
+          </span>
           <strong className="truncate">{a.name}</strong>
           {a.pinned && <Pin size={10} />}
+          {status === "Synchronizing" && data && (
+            <span
+              title="Syncing · showing cached values"
+              aria-label="Synchronizing"
+              className="busy sub"
+            >
+              <LoaderCircle />
+            </span>
+          )}
+          {status === "Connected" && (
+            <span
+              role="img"
+              aria-label="Connected"
+              title="Connected"
+              className="dot success"
+            />
+          )}
         </button>
         <button
           aria-label={"Options for " + a.name}
@@ -134,23 +163,26 @@ export function Card({ a, s, now }: { a: Account; s: Settings; now: number }) {
           <Ellipsis />
         </button>
       </div>
-      {(!ultra || status !== "Connected") && <State status={status} />}
-      {data && status !== "Connected" && (
+      {status !== "Connected" && !(status === "Synchronizing" && data) && (
+        <div className="row status-row">
+          <State status={status} />
+        </div>
+      )}
+      {data && status !== "Connected" && status !== "Synchronizing" && (
         <small>Cached · {age(data.retrieved, now)}</small>
       )}
       {quotas
         .slice(0, ultra ? 1 : s.mode === "Detailed" ? undefined : 2)
         .map((m, i) => (
           <div key={i}>
-            {(i === 0 || quotas[i - 1].bucket !== m.bucket) &&
-              new Set(quotas.map((q) => q.bucket)).size > 1 && (
-                <small className="block truncate">{m.bucket}</small>
-              )}
+            {(i === 0 || quotas[i - 1].bucket !== m.bucket) && multi && (
+              <small className="block truncate">{m.bucket}</small>
+            )}
             <Meter m={m} s={s} now={now} />
           </div>
         ))}
       {!ultra && tokens && (
-        <div className="row">
+        <div className="row total">
           <small>Lifetime tokens</small>
           <b title={tokens.value.toLocaleString()}>{compact(tokens.value)}</b>
         </div>
@@ -159,7 +191,11 @@ export function Card({ a, s, now }: { a: Account; s: Settings; now: number }) {
       {(!ultra || !data) && (
         <div className="row mt-auto">
           <small title={a.last ? stamp(a.last.retrieved) : undefined}>
-            {a.last ? age(a.last.retrieved, now) : "No sync yet"}
+            {status === "Synchronizing" && data
+              ? "Cached"
+              : a.last
+                ? age(a.last.retrieved, now)
+                : "No sync yet"}
           </small>
           <button
             className="link"
@@ -209,10 +245,16 @@ export function Card({ a, s, now }: { a: Account; s: Settings; now: number }) {
           </button>
         </div>
       )}
-    </motion.article>
+    </article>
   );
-}
-export function Heatmap({ days, weeks }: { days: Day[]; weeks: number }) {
+});
+export const Heatmap = memo(function Heatmap({
+  days,
+  weeks,
+}: {
+  days: Day[];
+  weeks: number;
+}) {
   const last = days.at(-1);
   if (!last) return null;
   const end = Date.parse(last.date + "T00:00:00Z");
@@ -239,11 +281,18 @@ export function Heatmap({ days, weeks }: { days: Day[]; weeks: number }) {
       })}
     </div>
   );
-}
-function Contributions({ v, now }: { v: View; now: number }) {
-  const { run, update, save } = useApp();
-  const s = v.settings,
-    a = v.accounts.find((a) => a.provider === "github");
+});
+const Contributions = memo(function Contributions({
+  a,
+  s,
+  now,
+}: {
+  a?: Account;
+  s: Settings;
+  now: number;
+}) {
+  const { run, update, save } = useApp.getState();
+
   const { data, status } = a
     ? displayData(a, s, now)
     : { data: null, status: "Authorization required" as const };
@@ -273,7 +322,8 @@ function Contributions({ v, now }: { v: View; now: number }) {
           <ExternalLink />
         </button>
         <button
-          aria-label="Toggle GitHub"
+          aria-label={s.mode === "Ultra" ? "GitHub details" : "Toggle GitHub"}
+          aria-expanded={!closed}
           onClick={() =>
             s.mode === "Ultra"
               ? update("GitHub")
@@ -294,34 +344,35 @@ function Contributions({ v, now }: { v: View; now: number }) {
           )}
         </div>
       )}
-      <AnimatePresence>
-        {!closed && data && (
-          <motion.div
-            initial={{ height: 0 }}
-            animate={{ height: "auto" }}
-            exit={{ height: 0 }}
-            className="overflow-hidden"
-          >
-            {s.heatmap && <Heatmap days={data.days} weeks={s.weeks} />}
-            <div className="row">
-              <small>
-                {metric("Year")} this year · {metric("Streak")}d streak
-              </small>
-              <button className="link" onClick={() => update("GitHub")}>
-                Activity <ChevronRight />
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {!closed && data && (
+        <div className="calendar overflow-hidden">
+          {s.heatmap && <Heatmap days={data.days} weeks={s.weeks} />}
+          <div className="row">
+            <small>
+              {metric("Year")} this year · {metric("Streak")}d streak
+            </small>
+            <button className="link" onClick={() => update("GitHub")}>
+              Activity <ChevronRight />
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
-}
+});
 export function Dashboard({ v, now }: { v: View; now: number }) {
   const [group, filter] = useState("All");
-  const { update, run, save } = useApp();
+  const { update, run, save } = useApp.getState();
   const s = v.settings,
     accounts = visible(v, group);
+  const dragId = useRef("");
+  function reorder(from: string, to: string) {
+    const source = accounts.find((a) => a.id === from);
+    const target = accounts.find((a) => a.id === to);
+    if (!source || !target || from === to || source.pinned !== target.pinned)
+      return;
+    void run("order", arrange(v.accounts, from, to));
+  }
   const groups = [
     "All",
     ...new Set(
@@ -350,35 +401,62 @@ export function Dashboard({ v, now }: { v: View; now: number }) {
             })
           }
         >
-          <Activity />
+          <PanelsTopLeft />
           {s.mode}
         </button>
       </nav>
       <section className="grid grid-cols-2 gap-[7px]">
-        <AnimatePresence>
-          {accounts.map((a) => (
-            <div
-              className="min-w-0"
-              key={a.id}
-              draggable
-              onDragStart={(e) => e.dataTransfer.setData("text/plain", a.id)}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                void run(
-                  "order",
-                  arrange(
-                    v.accounts,
-                    e.dataTransfer.getData("text/plain"),
-                    a.id,
-                  ),
-                );
-              }}
-            >
-              <Card a={a} s={s} now={now} />
-            </div>
-          ))}
-        </AnimatePresence>
+        {accounts.map((a, index) => (
+          <div
+            className="min-w-0"
+            key={a.id}
+            draggable
+            tabIndex={0}
+            aria-label={
+              a.name + " · Alt + Left or Right to move within pin group"
+            }
+            aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
+            onKeyDown={(e) => {
+              if (!e.altKey || !["ArrowLeft", "ArrowRight"].includes(e.key))
+                return;
+              e.preventDefault();
+              const next = accounts[index + (e.key === "ArrowLeft" ? -1 : 1)];
+              if (next) reorder(a.id, next.id);
+            }}
+            onDragStart={(e) => {
+              dragId.current = a.id;
+              e.dataTransfer.effectAllowed = "move";
+              e.dataTransfer.setData("application/x-devmonitor-card", a.id);
+            }}
+            onDragOver={(e) => {
+              if (
+                dragId.current === a.id ||
+                !accounts.some(
+                  (b) => b.id === dragId.current && b.pinned === a.pinned,
+                )
+              )
+                return;
+              e.preventDefault();
+              e.currentTarget.classList.add("drop-target");
+            }}
+            onDragLeave={(e) => e.currentTarget.classList.remove("drop-target")}
+            onDragEnd={() => {
+              dragId.current = "";
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              e.currentTarget.classList.remove("drop-target");
+              const id = e.dataTransfer.getData(
+                "application/x-devmonitor-card",
+              );
+              if (id === dragId.current) reorder(id, a.id);
+              dragId.current = "";
+            }}
+          >
+            <Card a={a} s={s} now={now} />
+          </div>
+        ))}
+
         {!accounts.length &&
           (match && !match.method ? (
             <div className="surface col-span-2">
@@ -414,7 +492,11 @@ export function Dashboard({ v, now }: { v: View; now: number }) {
             ))
           ))}
       </section>
-      <Contributions v={v} now={now} />
+      <Contributions
+        a={v.accounts.find((a) => a.provider === "github")}
+        s={s}
+        now={now}
+      />
     </>
   );
 }

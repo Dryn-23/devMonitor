@@ -1,5 +1,19 @@
 # Provider feasibility
 
+## 0.2.0 review · 2027-01-01
+
+| Product | Evidence and scope | Release behavior |
+| --- | --- | --- |
+| Codex | [App-server account interface](https://developers.openai.com/codex/app-server/) and installed CLI 0.175.0 | Two independently bound profiles. Reusable local processes make fresh reads. The app checks identity again before publishing. |
+| GitHub | Authenticated GraphQL with calendar and activity | One configured viewer. A verified calendar can contain a genuine zero. |
+| Claude Desktop | [Anthropic describes session and weekly limits](https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work) that depend on plan and account. | Unavailable. No independent third-party consumer Desktop balance feed verified. |
+| Claude Code | [Official field descriptions](https://code.claude.com/docs/en/statusline) distinguish session/context token statistics from optional time-window percentages and resets. | Unavailable. Local tokens cannot establish a remaining subscription allowance. No local data collected. |
+| Antigravity | [Google documents model groups and limits](https://antigravity.google/docs/cli/commands/usage/) with remaining percentages or counts, reset time and conditional credit visibility. | Unavailable. A group limit is shared across models. Absent credits cannot establish a zero balance. |
+
+[Anthropic eligibility](https://www.anthropic.com/legal/consumer-terms) and [Google eligibility](https://antigravity.google/docs/faq/) preclude these consumer connections here. The unavailable entries expose no sign-in, refresh, multi-account access or readings. The review used public documentation only. No private endpoints, cookies or provider credentials were accessed for these services.
+
+The earlier investigation and validation history follows.
+
 Verified against first-party documentation on 2026-12-31 UTC, 2027-01-01 on the Windows host (UTC+08). This is the pre-implementation assessment. It distinguishes the published interfaces from what was exercised on this machine. No real account data was requested during this investigation.
 
 | Integration | Classification | Evidence and release boundary |

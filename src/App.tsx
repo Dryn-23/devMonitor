@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
-import { MotionConfig, motion } from "motion/react";
+import { animate } from "motion/mini";
 import {
   Activity,
   Settings,
@@ -13,10 +13,11 @@ import {
 } from "lucide-react";
 import { Dashboard } from "./Dashboard";
 import { Panel } from "./Panel";
+import { trackActivity } from "./activity";
 import { useApp } from "./store";
-import { nowSec } from "./model";
+import { nowSec, nextTick, type Account } from "./model";
 export default function App() {
-  const { view: v, panel, notice, run, save, load, update } = useApp();
+  const { view: v, panel, notice, run, save, load, update, sync } = useApp();
   const [now, tick] = useState(nowSec);
   const inside = useRef<HTMLDivElement>(null);
   const drag = useRef<{
@@ -35,25 +36,80 @@ export default function App() {
     else d.frame = requestAnimationFrame(send);
   }
   const s = v?.settings;
+  useEffect(
+    () =>
+      trackActivity((idle) => {
+        void invoke("webview_idle", { idle });
+      }),
+    [],
+  );
   useEffect(() => {
+    let cancelled = false;
     const events = [
-      listen("changed", () => void load()),
+      listen("changed", () => {
+        if (!document.hidden) void load();
+      }),
+      listen<string[]>("sync-start", (e) => {
+        if (!document.hidden) sync(e.payload);
+      }),
+      listen<Account>("sync-done", (e) => {
+        if (!document.hidden) sync(e.payload);
+      }),
       listen("settings", () => update("Settings")),
     ];
-    void load();
-    const timer = setInterval(() => {
-      if (!document.hidden) tick(nowSec());
-    }, 15000);
+    void Promise.all(events).then(() => {
+      if (!cancelled) void load();
+    });
     function key(e: KeyboardEvent) {
       if (e.key === "Escape") update("");
     }
     window.addEventListener("keydown", key);
     return () => {
-      clearInterval(timer);
+      cancelled = true;
       window.removeEventListener("keydown", key);
       events.forEach((e) => void e.then((off) => off()));
     };
-  }, [load, update]);
+  }, [load, update, sync]);
+  useEffect(() => {
+    if (!v) return;
+    let timer: ReturnType<typeof setTimeout>;
+    function schedule() {
+      clearTimeout(timer);
+      if (document.hidden || !v) return;
+      const at = nowSec();
+      tick(at);
+      timer = setTimeout(
+        schedule,
+        (at + nextTick(v, at)) * 1000 - Date.now() + 20,
+      );
+    }
+    function visible() {
+      schedule();
+      if (!document.hidden) void load();
+    }
+    schedule();
+    document.addEventListener("visibilitychange", visible);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", visible);
+    };
+  }, [v, load]);
+  useEffect(() => {
+    if (
+      !inside.current ||
+      !s?.animate ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    const transition = animate(
+      inside.current,
+      { opacity: [0.55, 1] },
+      { duration: 0.13 },
+    );
+    return () => {
+      transition.cancel();
+    };
+  }, [panel, s?.animate]);
   useEffect(() => {
     if (!s?.fit || !inside.current || typeof ResizeObserver === "undefined")
       return;
@@ -77,115 +133,106 @@ export default function App() {
   if (!v || !s) return <p role="status">{notice || "Opening DevMonitor…"}</p>;
   const busy = v.accounts.some((a) => a.status === "Synchronizing");
   return (
-    <MotionConfig
-      reducedMotion={s.animate ? "user" : "always"}
-      transition={{ duration: s.animate ? 0.16 : 0 }}
+    <main
+      data-theme={s.theme}
+      data-dense={s.dense}
+      data-mode={panel ? "Panel" : s.mode}
+      data-static={!s.animate}
+      style={
+        {
+          "--accent": s.accent,
+          "--radius": s.radius + "px",
+          fontSize: (11.7 * s.font) / 100,
+        } as React.CSSProperties
+      }
     >
-      <main
-        data-theme={s.theme}
-        data-dense={s.dense}
-        data-static={!s.animate}
-        style={
-          {
-            "--accent": s.accent,
-            "--radius": s.radius + "px",
-            fontSize: (11.7 * s.font) / 100,
-          } as React.CSSProperties
-        }
+      <header
+        onPointerDown={(e) => {
+          if (
+            e.button !== 0 ||
+            !e.isPrimary ||
+            (e.target as Element).closest("button")
+          )
+            return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = {
+            id: e.pointerId,
+            x: e.clientX,
+            y: e.clientY,
+            frame: 0,
+          };
+        }}
+        onPointerMove={(e) => move(e)}
+        onPointerUp={(e) => move(e, true)}
+        onLostPointerCapture={() => {
+          if (drag.current) cancelAnimationFrame(drag.current.frame);
+          drag.current = null;
+        }}
       >
-        <header
-          onPointerDown={(e) => {
-            if (
-              e.button !== 0 ||
-              !e.isPrimary ||
-              (e.target as Element).closest("button")
-            )
-              return;
-            e.currentTarget.setPointerCapture(e.pointerId);
-            drag.current = {
-              id: e.pointerId,
-              x: e.clientX,
-              y: e.clientY,
-              frame: 0,
-            };
-          }}
-          onPointerMove={(e) => move(e)}
-          onPointerUp={(e) => move(e, true)}
-          onLostPointerCapture={() => {
-            if (drag.current) cancelAnimationFrame(drag.current.frame);
-            drag.current = null;
-          }}
+        <Activity className="logo" />
+        <strong>DevMonitor</strong>
+        <span className="grow h-full" />
+        <button
+          title="Always on top"
+          aria-pressed={s.top}
+          onClick={() => void save({ top: !s.top })}
         >
-          <Activity className="logo" />
-          <strong>DevMonitor</strong>
-          <span className="grow h-full" />
-          <button
-            title="Always on top"
-            aria-pressed={s.top}
-            onClick={() => void save({ top: !s.top })}
-          >
-            <Pin />
-          </button>
-          <button
-            title="Settings"
-            aria-pressed={!!panel}
-            onClick={() => update(panel ? "" : "Settings")}
-          >
-            <Settings />
-          </button>
-          <button title="Minimize to tray" onClick={() => void run("hide")}>
-            <Minus />
-          </button>
-          <button
-            title={s.tray ? "Close to tray" : "Exit"}
-            className="close"
-            onClick={() => void run("close")}
-          >
-            <X />
-          </button>
-        </header>
-        <div className="scroll" key={panel}>
-          <motion.div
-            ref={inside}
-            className="inside"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-          >
-            {panel ? <Panel v={v} now={now} /> : <Dashboard v={v} now={now} />}
-          </motion.div>
+          <Pin />
+        </button>
+        <button
+          title="Settings"
+          aria-pressed={!!panel}
+          onClick={() => update(panel ? "" : "Settings")}
+        >
+          <Settings />
+        </button>
+        <button title="Minimize to tray" onClick={() => void run("hide")}>
+          <Minus />
+        </button>
+        <button
+          title={s.tray ? "Close to tray" : "Exit"}
+          className="close"
+          onClick={() => void run("close")}
+        >
+          <X />
+        </button>
+      </header>
+      <div className="scroll" key={panel}>
+        <div ref={inside} className="inside">
+          {panel ? <Panel v={v} now={now} /> : <Dashboard v={v} now={now} />}
         </div>
-        {v.through && (
-          <div role="status" className="toast">
-            Click-through · Ctrl + Alt + D to unlock
-          </div>
-        )}
-        {notice && !v.through && (
-          <button role="status" className="toast" onClick={() => update(panel)}>
-            {notice}
-          </button>
-        )}
-        <footer>
-          <button
-            className={busy ? "busy" : ""}
-            title="Refresh all"
-            onClick={() => void run("refresh")}
-          >
-            <RefreshCw />
-          </button>
-          <button
-            title="Toggle synchronization"
-            onClick={() => void save({ auto: !s.auto })}
-          >
-            {busy ? "Syncing…" : s.auto ? "Auto-sync" : "Sync paused"}
-            <i className={"dot " + (s.auto ? "success" : "")} />
-          </button>
-          <span className="grow" />
-          <button className="link" onClick={() => update("add")}>
-            <Plus />
-            Account
-          </button>
-        </footer>
-      </main>
-    </MotionConfig>
+      </div>
+      {v.through && (
+        <div role="status" className="toast">
+          Click-through · Ctrl + Alt + D to unlock
+        </div>
+      )}
+      {notice && !v.through && (
+        <button role="status" className="toast" onClick={() => update(panel)}>
+          {notice}
+        </button>
+      )}
+      <footer>
+        <button
+          className={busy ? "busy" : ""}
+          title="Refresh all"
+          onClick={() => void run("refresh")}
+        >
+          <RefreshCw />
+        </button>
+        <button
+          title="Toggle synchronization"
+          onClick={() => void save({ auto: !s.auto })}
+        >
+          {busy ? "Syncing…" : s.auto ? "Auto-sync" : "Sync paused"}
+          <i className={"dot " + (s.auto ? "success" : "")} />
+        </button>
+        <span className="grow" />
+        <button className="link" onClick={() => update("add")}>
+          <Plus />
+          Account
+        </button>
+      </footer>
+    </main>
   );
 }

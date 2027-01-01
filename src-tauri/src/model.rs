@@ -158,7 +158,12 @@ impl Snapshot {
             days: vec![],
             activity: vec![],
             freshness: "Cached".into(),
-            ..self.clone()
+            provider: self.provider.clone(),
+            account: self.account.clone(),
+            source: self.source.clone(),
+            quality: self.quality.clone(),
+            retrieved: self.retrieved,
+            metrics: self.metrics.clone(),
         }
     }
 }
@@ -198,6 +203,25 @@ impl Account {
             next: 0,
             last: None,
             identity: String::new(),
+            failures: 0,
+            notified: BTreeMap::new(),
+        }
+    }
+    pub fn job(&self) -> Self {
+        // Provider reads never need historical metrics or the GitHub calendar.
+        Self {
+            id: self.id.clone(),
+            provider: self.provider.clone(),
+            identity: self.identity.clone(),
+            enabled: self.enabled,
+            name: String::new(),
+            pinned: false,
+            hidden: false,
+            collapsed: false,
+            status: String::new(),
+            message: String::new(),
+            next: 0,
+            last: None,
             failures: 0,
             notified: BTreeMap::new(),
         }

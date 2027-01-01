@@ -14,8 +14,10 @@ Calendar dates are UTC. Weeks begin Monday. Current streak can continue through 
 
 ## Readings and recovery
 
-Percentages indicate remaining allowance. Hover over reset text for exact local time. Use the card menu for pin, hide and refresh. Drag within a pin group to reorder. Manage hidden accounts, disconnections and removal under Accounts. A disconnected profile retains its cached history. Removing the profile deletes live database rows. Copies in existing exports and backups must be managed separately.
+Percentages indicate remaining allowance. Hover over reset text for exact local time. Use the card menu for pin, hide and refresh. Drag within a pin group to reorder. With a card focused, Alt + Left or Alt + Right moves it within its group. The green dot means connected. A spinner means a refresh is in progress and any displayed reading is cached. The timer icon marks the next reset. Manage hidden accounts, disconnections and removal under Accounts. A disconnected profile retains its cached history. Removing the profile deletes live database rows. Copies in existing exports and backups must be managed separately.
 
 Refreshes are limited to one per 15 seconds manually and at least 60 seconds automatically, or 300 seconds automatically for GitHub. Errors can extend this. Under Synchronization adjust history retention and cached data visibility. Notifications are optional.
+
+Under Appearance, move the opacity slider or use its arrow keys. The release applies the selected 45–100% opacity. The tray menu can restore the 340 px width, toggle ultra-compact mode, and pause or resume automatic sync. Pausing lets idle CLI processes close. A maximum of two fast-refresh profiles retain separate CLI processes between checks while auto-sync is running.
 
 Click the tray icon or press Ctrl + Alt + D to show the window and leave click-through. Tray Exit closes the program. Use About to export numeric history or save and restore the latest local backup. Restore replaces history for matching profiles and most preferences. It cannot restore credentials or deleted accounts. If the database is unreadable, exit and preserve the entire data directory before attempting recovery. Disconnect before uninstalling to remove dedicated credentials.

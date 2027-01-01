@@ -642,7 +642,7 @@ dependencies = [
 
 [[package]]
 name = "devmonitor"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "httpdate",
  "reqwest",
@@ -658,6 +658,8 @@ dependencies = [
  "time",
  "tokio",
  "uuid",
+ "webview2-com",
+ "windows-core",
  "windows-sys 0.61.2",
  "winreg",
  "zeroize",

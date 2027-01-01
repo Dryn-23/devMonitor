@@ -168,8 +168,55 @@ export function arrange(accounts: Account[], from: string, to: string) {
     ids.splice(ids.indexOf(to), 0, ...ids.splice(ids.indexOf(from), 1));
   return ids;
 }
-export const compact = (n: number) =>
-  new Intl.NumberFormat("en", {
-    notation: "compact",
-    maximumFractionDigits: 1,
-  }).format(n);
+const formatting = new Intl.NumberFormat("en", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+export const compact = (n: number) => formatting.format(n);
+
+// Wake only when a displayed age/reset can change, when data becomes stale,
+// or at midnight UTC. The minute ceiling bounds drift after a clock change.
+export function nextTick(v: View, now: number) {
+  let delay = Math.min(60, 86400 - (now % 86400));
+  for (const a of v.accounts) {
+    if (!a.last) continue;
+    const age = now - a.last.retrieved;
+    if (age >= 0) delay = Math.min(delay, 60 - (age % 60));
+    const stale =
+      2 *
+        Math.max(
+          a.provider === "github" ? 300 : 60,
+          v.settings.overrides[a.provider] || v.settings.interval,
+        ) +
+      1 -
+      age;
+    if (stale > 0) delay = Math.min(delay, stale);
+    for (const m of a.last.metrics) {
+      if (m.reset && m.reset > now)
+        delay = Math.min(delay, ((m.reset - now - 1) % 60) + 1);
+    }
+  }
+  return delay;
+}
+export function syncPatch(v: View, change: string[] | Account): View {
+  const accounts = v.accounts.map((a) => {
+    if (Array.isArray(change)) {
+      if (!change.includes(a.id)) return a;
+      return {
+        ...a,
+        status: "Synchronizing" as const,
+        message: "",
+        last: a.last && { ...a.last, freshness: "Cached" as const },
+      };
+    }
+    if (
+      change.id !== a.id ||
+      change.provider !== a.provider ||
+      (change.last &&
+        (change.last.account !== a.id || change.last.provider !== a.provider))
+    )
+      return a;
+    return change;
+  });
+  return { ...v, accounts };
+}

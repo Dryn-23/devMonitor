@@ -1,4 +1,33 @@
-# Verification log
+# DevMonitor 0.2.0 regression report
+
+Windows x64 build 26300, WebView2 159.0.4402.78, CLI 0.175.0. Checked 2027-01-01 on the local machine (UTC+08).
+
+## Automated release checks
+
+**43 passed, 0 failed, 0 skipped.** The original 13 UI and 16 Rust tests remain. The final run included two opt-in CLI tests in disposable homes. Both made unauthenticated reads. No Desktop account was opened.
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Vitest | 21 passed in two files | Original UI checks plus per-profile event updates, isolation, age/reset/stale/UTC deadlines, keyboard movement, opacity, heatmap, cached meters and inactivity hints |
+| Rust release tests | 22 passed | Original checks plus CLI reuse policy, exclusive checkout, incremental persistence and scope, offline recovery, overdue jobs after a time jump and a simulated day |
+| Static checks | Pass | ESLint, TypeScript, Rust formatting and Clippy with warnings denied |
+| Production build | Pass | Vite, offline locked Rust build with the Tauri custom protocol and x64 NSIS packaging |
+| Simulated background writes | Pass | Two profiles, 1,440 one-minute timestamps each. All 2,880 records kept. The last 96 samples per chart remained isolated. This is a database simulation. |
+
+## Installed release
+
+- **Upgrade and restart passed.** The 0.1.1 → 0.2.0 candidate update and subsequent final 0.2.0 installation both returned exit code 0. Each left the closed SQLite file byte-for-byte unchanged. The final installed binary matched the portable build apart from the three NSIS marker bytes. WebView2Loader.dll matched exactly. Both idle CLI children from the candidate exited when the widget closed.
+- **Persistence passed.** Compared settings, account ID, provider, order, label, pin, hidden/collapsed/enabled flags, identity bindings and all 135 pre-upgrade history records by digest. The values matched after restart and live updates. SQLite reported integrity OK. The hidden disabled profile stayed disabled. The default browser and Desktop authentication were left alone.
+- **Live reads passed.** At 11:41 local time, the final instance had run for more than 25 minutes. The first check counted 51 successful Codex samples across two distinct identities and six GitHub samples. Every sampled history row matched its account and provider. Successful Codex updates were 61–63 seconds apart and GitHub updates 301–302 seconds apart. Two windows, reset times and lifetime tokens were present per profile. The dashboard rendered a real 0% remaining reading. The six displayed GitHub statistics matched an independent calculation from all 370 returned days.
+- **Layout passed.** At the saved 125% text size, Detailed with GitHub expanded measured 340 × 450 and collapsed measured 340 × 359. Ultra measured 340 × 212. The layout cycle, automatic resizing and calendar expansion were exercised on Windows. The profile order and opacity control were tested in the UI suite. The original Detailed layout and expanded calendar were restored.
+- **Tray recovery passed.** The minimize button hid the dashboard. During 78.189 seconds, sample counts rose from 108 to 110 and 76 to 78 for the two Codex profiles. The second-launch action restored the same window with fresh readings. The right-click tray menu was not individually exercised.
+- **Partial coverage.** The saved startup registration matched the installed executable. Start minimized, second-launch recovery and application restart were exercised. Offline → success and a forward time jump were exercised with deterministic tests. Windows itself was neither rebooted nor suspended. A physical network outage, full-day wall-clock run, mixed-DPI displays, forced credential expiry and a new Brave sign-in were not tested in this release. Existing sessions continued working.
+
+The [performance report](PERFORMANCE_REPORT.md) describes full process-tree coverage. See the [acceptance report](FINAL_ACCEPTANCE_REPORT.md) for local captures.
+
+---
+
+# Earlier release verification log
 
 Windows x64 build 26300, WebView2 159.0.4402.78. Tests ran across 2026-12-31 and 2027-01-01 UTC. PASS indicates an executed check within the listed scope.
 

@@ -1,4 +1,5 @@
 mod codex;
+pub use codex::Sessions;
 mod github;
 use crate::model::*;
 use serde_json::{Value, json};
@@ -85,7 +86,11 @@ pub fn registry() -> Vec<Value> {
 impl Provider {
     pub fn get(id: &str) -> Result<Self> {
         ALL.into_iter()
-            .find(|p| p.capability()["id"] == id)
+            .find(|p| match p {
+                Self::Codex => id == "codex",
+                Self::Github => id == "github",
+                Self::Unsupported(key, ..) => id == *key,
+            })
             .ok_or(INVALID)
     }
     pub fn capability(self) -> Value {

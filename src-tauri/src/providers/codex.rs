@@ -1,4 +1,44 @@
 use super::*;
+use std::{
+    collections::HashMap,
+    sync::Mutex,
+    time::{Duration, Instant},
+};
+use tauri::Manager;
+
+// Retain at most two frequently used, already verified app servers. Each entry
+// owns exactly one private stdio stream and UUID home. Taking exclusive ownership
+// means cancellation, a timeout or any failed check drops and kills that child.
+#[derive(Default)]
+pub struct Sessions(Mutex<HashMap<String, (Server, Instant)>>);
+impl Sessions {
+    pub fn clear(&self) {
+        self.0.lock().unwrap().clear()
+    }
+    pub fn forget(&self, id: &str) {
+        self.0.lock().unwrap().remove(id);
+    }
+    pub fn expire(&self) {
+        self.0.lock().unwrap().retain(|_, (server, t)| {
+            t.elapsed() < Duration::from_secs(150) && matches!(server.process.try_wait(), Ok(None))
+        });
+    }
+    fn take(&self, id: &str) -> Option<Server> {
+        let (mut server, at) = self.0.lock().unwrap().remove(id)?;
+        (at.elapsed() < Duration::from_secs(150) && matches!(server.process.try_wait(), Ok(None)))
+            .then_some(server)
+    }
+    fn put(&self, id: &str, server: Server) {
+        let mut idle = self.0.lock().unwrap();
+        if idle.len() < 2 {
+            idle.insert(id.to_owned(), (server, Instant::now()));
+        }
+    }
+}
+fn frequent(s: &Settings) -> bool {
+    s.auto && s.interval_for("codex") <= 120
+}
+
 use std::{env, fs, os::windows::fs::MetadataExt, path::PathBuf, process::Stdio};
 use tauri_plugin_opener::OpenerExt;
 use tokio::{
@@ -146,7 +186,7 @@ impl Server {
         }
         self.send(req).await?;
         loop {
-            let v = self.next().await?;
+            let mut v = self.next().await?;
             if v["id"] != id {
                 continue;
             }
@@ -166,7 +206,7 @@ impl Server {
                     },
                 );
             }
-            return v.get("result").cloned().ok_or(Failure::Invalid);
+            return v.get_mut("result").map(Value::take).ok_or(Failure::Invalid);
         }
     }
     async fn login(&mut self, app: &AppHandle, trigger: Trigger) -> Read<()> {
@@ -231,7 +271,16 @@ pub async fn read(
     a: &Account,
     trigger: Trigger,
 ) -> Read<(String, Snapshot)> {
-    let mut server = Server::open(dir, &a.id).await?;
+    let core = app.state::<crate::Core>();
+    // Always repeat the safe home check, including when reusing an existing pipe.
+    home(dir, &a.id)?;
+    let cached = core.sessions.take(&a.id);
+    let mut server =
+        if let Some(server) = cached.filter(|_| !trigger.interactive() && !a.identity.is_empty()) {
+            server
+        } else {
+            Server::open(dir, &a.id).await?
+        };
     let mut acct = server
         .rpc(
             2,
@@ -265,7 +314,16 @@ pub async fn read(
     if identity(&check)? != user {
         return Err(Failure::Identity);
     }
-    Ok((user, normalize(a, &limits, &tokens)?))
+    let snapshot = normalize(a, &limits, &tokens)?;
+    if !trigger.interactive()
+        && a.enabled
+        && a.identity == user
+        && frequent(&core.settings())
+        && !core.slots.is_closed()
+    {
+        core.sessions.put(&a.id, server);
+    }
+    Ok((user, snapshot))
 }
 pub async fn disconnect(dir: &Path, a: &Account) -> Read<()> {
     let mut server = Server::open(dir, &a.id).await?;
@@ -384,6 +442,41 @@ mod tests {
             identity(&json!({"account":null})),
             Err(Failure::Auth)
         ));
+    }
+    #[test]
+    fn background_reuse_requires_short_automatic_intervals() {
+        let mut s = Settings::default();
+        assert!(frequent(&s));
+        s.overrides.insert("codex".into(), 121);
+        assert!(!frequent(&s));
+        s.overrides.clear();
+        s.auto = false;
+        assert!(!frequent(&s));
+    }
+    #[tokio::test]
+    #[ignore = "installed CLI with disposable UUID homes"]
+    async fn idle_server_can_only_be_taken_once_and_by_its_own_profile() {
+        let dir = env::temp_dir().join(Uuid::new_v4().to_string());
+        let a = Uuid::new_v4().to_string();
+        let b = Uuid::new_v4().to_string();
+        let pool = Sessions::default();
+        let server = Server::open(&dir, &a).await.unwrap();
+        let pid = server.process.id();
+        pool.put(&a, server);
+        assert!(pool.take(&b).is_none());
+        let mut again = pool.take(&a).unwrap();
+        assert_eq!(again.process.id(), pid);
+        assert!(pool.take(&a).is_none());
+        for _ in 0..2 {
+            let r = again
+                .rpc(2, "account/read", json!({"refreshToken":false}))
+                .await
+                .unwrap();
+            assert!(r["account"].is_null());
+        }
+        pool.put(&a, again);
+        pool.forget(&a);
+        assert!(pool.take(&a).is_none());
     }
     #[tokio::test]
     #[ignore = "requires installed Codex CLI, fresh disposable home only"]

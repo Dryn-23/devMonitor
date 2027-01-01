@@ -4,6 +4,8 @@ import { useApp } from "../src/store";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { Card, Dashboard, Heatmap } from "../src/Dashboard";
 import {
+  nextTick,
+  syncPatch,
   visible,
   arrange,
   countdown,
@@ -191,5 +193,120 @@ describe("compact dashboard", () => {
     );
     expect(screen.getByTitle("2025-01-01 · 0 contributions")).toBeTruthy();
     expect(screen.getByTitle("2024-12-31 · Unavailable")).toBeTruthy();
+  });
+});
+describe("0.2.0 event-driven widget", () => {
+  it("refreshes only the addressed account without copying an unrelated calendar", () => {
+    const started = syncPatch(view, ["a"]);
+    expect(started.accounts[0].last?.freshness).toBe("Cached");
+    expect(started.accounts[1]).toBe(view.accounts[1]);
+    expect(view.accounts[0].last?.freshness).toBe("Connected");
+    const complete = syncPatch(started, a);
+    expect(complete.accounts[0]).toBe(a);
+    expect(complete.accounts[1]).toBe(view.accounts[1]);
+  });
+  it("rejects a mismatched result or a deleted account", () => {
+    const bad = { ...a, last: { ...a.last!, account: "b" } };
+    expect(syncPatch(view, bad).accounts[0]).toBe(a);
+    expect(syncPatch(view, { ...a, id: "missing" }).accounts).toEqual(
+      view.accounts,
+    );
+  });
+  it("wakes on age, reset, stale, and date boundaries", () => {
+    expect(nextTick(view, 64)).toBe(1);
+    expect(nextTick(view, 399)).toBe(1);
+    expect(nextTick(view, 125)).toBe(1);
+    expect(nextTick({ ...view, accounts: [] }, 86399)).toBe(1);
+    expect(nextTick({ ...view, accounts: [] }, 10)).toBe(60);
+  });
+  it("can reorder by keyboard but cannot jump the pinned group", () => {
+    const saved = useApp.getState(),
+      run = vi.fn().mockResolvedValue(true);
+    useApp.setState({ run });
+    const { container, rerender, unmount } = render(
+      <Dashboard v={view} now={10} />,
+    );
+    const move = () =>
+      fireEvent.keyDown(container.querySelector("[draggable]")!, {
+        altKey: true,
+        key: "ArrowRight",
+      });
+    move();
+    expect(run).toHaveBeenCalledWith("order", ["b", "a"]);
+    rerender(
+      <Dashboard
+        v={{ ...view, accounts: [{ ...a, pinned: true }, view.accounts[1]] }}
+        now={10}
+      />,
+    );
+    move();
+    expect(run).toHaveBeenCalledTimes(1);
+    unmount();
+    useApp.setState(saved);
+  });
+  it("previews opacity locally and commits one value on release", () => {
+    const saved = useApp.getState(),
+      save = vi.fn().mockResolvedValue(true);
+    useApp.setState({ panel: "Appearance", save });
+    const { unmount } = render(
+      <Panel
+        v={{
+          ...view,
+          settings: {
+            ...settings,
+            opacity: 100,
+            accent: "#333333",
+            font: 100,
+            radius: 9,
+          },
+        }}
+        now={10}
+      />,
+    );
+    const range = screen.getByRole("slider");
+    fireEvent.change(range, { target: { value: "70" } });
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.pointerUp(range);
+    expect(save).toHaveBeenCalledWith({ opacity: 70 });
+    expect(save).toHaveBeenCalledTimes(1);
+    unmount();
+    useApp.setState(saved);
+  });
+  it("collapses GitHub without deleting its last calendar", () => {
+    const saved = useApp.getState(),
+      save = vi.fn().mockResolvedValue(true);
+    useApp.setState({ save });
+    const day = { date: "1970-01-01", level: 1, count: 2 };
+    const v: View = {
+      ...view,
+      settings: { ...settings, weeks: 12, heatmap: true },
+      accounts: [
+        { ...a, provider: "github", last: { ...a.last!, days: [day] } },
+      ],
+    };
+    const { rerender, unmount } = render(<Dashboard v={v} now={10} />);
+    expect(screen.getByTitle(/2 contributions/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Toggle GitHub"));
+    expect(save).toHaveBeenCalledWith({ githubCollapsed: true });
+    rerender(
+      <Dashboard
+        v={{ ...v, settings: { ...v.settings, githubCollapsed: true } }}
+        now={10}
+      />,
+    );
+    expect(screen.queryByTitle(/2 contributions/)).toBeNull();
+    expect(v.accounts[0].last?.days[0]).toBe(day);
+    unmount();
+    useApp.setState(saved);
+  });
+  it("keeps the actual meter value visible during refresh and hides expired data when requested", () => {
+    const current = syncPatch(view, ["a"]).accounts[0];
+    const { rerender } = render(<Card a={current} s={settings} now={10} />);
+    expect(screen.getByLabelText("Synchronizing")).toBeTruthy();
+    expect(screen.getAllByRole("meter")[1].getAttribute("aria-valuenow")).toBe(
+      "42",
+    );
+    rerender(<Card a={current} s={{ ...settings, cache: false }} now={10} />);
+    expect(screen.queryByRole("meter")).toBeNull();
   });
 });
