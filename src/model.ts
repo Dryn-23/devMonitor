@@ -126,6 +126,7 @@ export interface Settings {
   shortcut: boolean;
 }
 export interface View {
+  isolated?: boolean;
   brave: boolean;
   settings: Settings;
   accounts: Account[];

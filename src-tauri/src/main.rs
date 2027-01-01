@@ -24,6 +24,7 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::Semaphore;
 struct Core {
+    isolated: bool,
     dir: PathBuf,
     db: Mutex<Db>,
     jobs: Mutex<HashMap<String, tauri::async_runtime::JoinHandle<()>>>,
@@ -50,7 +51,7 @@ fn read_view(app: AppHandle) -> Value {
     let c = app.state::<Core>();
     let monitors = window::monitors(&window::main_window(&app));
     let d = c.db.lock().unwrap();
-    json!({"settings":d.settings,"accounts":d.accounts.iter().map(Account::view).collect::<Vec<_>>(),"providers":providers::registry(),"monitors":monitors,"location":c.dir,"version":env!("CARGO_PKG_VERSION"),"shortcutReady":c.shortcut.load(Ordering::Relaxed),"through":c.through.load(Ordering::Relaxed),"brave":providers::has_brave()})
+    json!({"isolated":c.isolated,"settings":d.settings,"accounts":d.accounts.iter().map(Account::view).collect::<Vec<_>>(),"providers":providers::registry(),"monitors":monitors,"location":c.dir,"version":env!("CARGO_PKG_VERSION"),"shortcutReady":c.shortcut.load(Ordering::Relaxed),"through":c.through.load(Ordering::Relaxed),"brave":providers::has_brave()})
 }
 #[tauri::command]
 fn notices(app: AppHandle) -> Result<Vec<(i64, String, String)>> {
@@ -64,6 +65,9 @@ fn settings(app: &AppHandle, p: Value) -> Result<()> {
     let c = app.state::<Core>();
     let old = c.settings();
     let s = old.patched(p)?;
+    if c.isolated && (s.startup || s.check_releases) {
+        return Err(INVALID);
+    }
     if s == old {
         return Ok(());
     }
@@ -214,6 +218,23 @@ async fn perform(app: AppHandle, action: String, payload: Value) -> Result<Strin
     let c = app.state::<Core>();
     let w = window::main_window(&app);
     let id = || payload.as_str().ok_or(INVALID);
+    if c.isolated
+        && matches!(
+            action.as_str(),
+            "connect"
+                | "add"
+                | "addBrave"
+                | "connectBrave"
+                | "disconnect"
+                | "remove"
+                | "credentials"
+                | "refresh"
+                | "restore"
+                | "checkReleases"
+        )
+    {
+        return Err("Unavailable in isolated preview.");
+    }
     match action.as_str() {
         "exit" => app.exit(0),
         "resetWindow" => window::reset(&w, &c.settings()),
@@ -355,11 +376,18 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
-            let dir = app.path().app_local_data_dir()?;
+            let exe = std::env::current_exe()?;
+            let isolated = exe.with_file_name("devmonitor.preview").is_file();
+            let dir = if isolated {
+                std::env::temp_dir().join(format!("DevMonitor-preview-{}", uuid::Uuid::new_v4()))
+            } else {
+                app.path().app_local_data_dir()?
+            };
             std::fs::create_dir_all(&dir)?;
             let mut db = Db::open(&dir).map_err(std::io::Error::other)?;
-            db.settings.startup = window::startup_enabled();
+            db.settings.startup = !isolated && window::startup_enabled();
             app.manage(Core {
+                isolated,
                 hidden: AtomicBool::new(db.settings.minimized),
                 dir,
                 db: Mutex::new(db),
@@ -374,7 +402,9 @@ fn main() {
                 moved: AtomicU64::new(0),
             });
             window::setup(app.handle())?;
-            scheduler::start(app.handle().clone());
+            if !isolated {
+                scheduler::start(app.handle().clone());
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

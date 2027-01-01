@@ -207,7 +207,7 @@ export default function App() {
         }}
       >
         <Activity className="logo" />
-        <strong>DevMonitor</strong>
+        <strong>{v.isolated ? "Isolated preview" : "DevMonitor"}</strong>
         {!panel && s.mode === "Ultra" && (
           <button
             className="ultra-exit"

@@ -1,3 +1,7 @@
+# 0.3.0 Windows verification plan
+
+Windows reboot and physical suspend are blocked by the selected test scope. Do not interrupt the machine. App-only checks use a clean exit, per-user upgrade and reopening via the single-instance path. Compare the ordered history through the backup cutoff, account bindings, original settings, foreground visibility, overdue reads and process ownership. The portable test uses an empty devmonitor.preview marker beside an isolated extraction. It selects a fresh temporary data directory, blocks credential and startup changes, and suppresses the scheduler. Normal portable execution shares per-user data.
+
 # DevMonitor 0.2.0 regression report
 
 Windows x64 build 26300, WebView2 159.0.4402.78, CLI 0.175.0. Checked 2027-01-01 on the local machine (UTC+08).
