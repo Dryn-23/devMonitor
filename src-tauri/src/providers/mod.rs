@@ -4,6 +4,21 @@ use crate::model::*;
 use serde_json::{Value, json};
 use std::path::Path;
 use tauri::AppHandle;
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Trigger {
+    Automatic,
+    Manual,
+    SignIn,
+    Brave,
+}
+impl Trigger {
+    pub fn interactive(self) -> bool {
+        matches!(self, Self::SignIn | Self::Brave)
+    }
+}
+pub fn has_brave() -> bool {
+    codex::brave_path().is_some()
+}
 #[derive(Debug, Clone, Copy)]
 pub enum Failure {
     Auth,
@@ -16,10 +31,15 @@ pub enum Failure {
     Secure,
     Unavailable,
     Duplicate,
+    Browser,
 }
 impl Failure {
     pub fn public(self) -> (&'static str, &'static str) {
         match self {
+            Self::Browser => (
+                "Error",
+                "Could not open the selected browser. Check its installation.",
+            ),
             Self::Auth => (
                 AUTH,
                 "Authorization missing or expired. Reconnect to continue.",
@@ -87,10 +107,10 @@ impl Provider {
         dir: &Path,
         a: &Account,
         s: &Settings,
-        authorize: bool,
+        trigger: Trigger,
     ) -> Read<(String, Snapshot)> {
         let result = match self {
-            Self::Codex => codex::read(app, dir, a, authorize).await?,
+            Self::Codex => codex::read(app, dir, a, trigger).await?,
             Self::Github => github::read(a, s).await?,
             _ => return Err(Failure::Unavailable),
         };

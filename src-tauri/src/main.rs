@@ -6,7 +6,7 @@ mod scheduler;
 mod window;
 use db::Db;
 use model::*;
-use providers::Provider;
+use providers::{Provider, Trigger};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
@@ -43,7 +43,7 @@ fn read_view(app: AppHandle) -> Value {
     let c = app.state::<Core>();
     let monitors = window::monitors(&window::main_window(&app));
     let d = c.db.lock().unwrap();
-    json!({"settings":d.settings,"accounts":d.accounts.iter().map(Account::view).collect::<Vec<_>>(),"providers":providers::registry(),"monitors":monitors,"location":c.dir,"version":env!("CARGO_PKG_VERSION"),"shortcutReady":c.shortcut.load(Ordering::Relaxed),"through":c.through.load(Ordering::Relaxed)})
+    json!({"settings":d.settings,"accounts":d.accounts.iter().map(Account::view).collect::<Vec<_>>(),"providers":providers::registry(),"monitors":monitors,"location":c.dir,"version":env!("CARGO_PKG_VERSION"),"shortcutReady":c.shortcut.load(Ordering::Relaxed),"through":c.through.load(Ordering::Relaxed),"brave":providers::has_brave()})
 }
 #[tauri::command]
 fn history(app: AppHandle, id: String) -> Result<Vec<Snapshot>> {
@@ -198,6 +198,7 @@ async fn perform(app: AppHandle, action: String, payload: Value) -> Result<Strin
     let id = || payload.as_str().ok_or(INVALID);
     match action.as_str() {
         "exit" => app.exit(0),
+        "resetWindow" => window::position(&w, &c.settings().monitor, None, false),
         "hide" => w.hide().map_err(|_| INVALID)?,
         "close" => {
             if c.settings().tray {
@@ -219,7 +220,7 @@ async fn perform(app: AppHandle, action: String, payload: Value) -> Result<Strin
                 .sort_by_key(|a| ids.iter().position(|id| id == &a.id));
             db.persist(None)?
         }
-        "add" => {
+        "add" | "addBrave" => {
             let p = payload["provider"].as_str().ok_or(INVALID)?;
             if p == "github" {
                 return Err(INVALID);
@@ -229,7 +230,15 @@ async fn perform(app: AppHandle, action: String, payload: Value) -> Result<Strin
                 p,
                 payload["name"].as_str().ok_or(INVALID)?,
             )?;
-            scheduler::schedule(&app, Some(&id), true, false)?
+            scheduler::schedule(
+                &app,
+                Some(&id),
+                if action == "addBrave" {
+                    Trigger::Brave
+                } else {
+                    Trigger::SignIn
+                },
+            )?
         }
         "connect" => {
             let id = if id()? == "github" {
@@ -243,10 +252,11 @@ async fn perform(app: AppHandle, action: String, payload: Value) -> Result<Strin
             } else {
                 id()?.to_string()
             };
-            scheduler::schedule(&app, Some(&id), true, false)?
+            scheduler::schedule(&app, Some(&id), Trigger::SignIn)?
         }
+        "connectBrave" => scheduler::schedule(&app, Some(id()?), Trigger::Brave)?,
         "disconnect" | "remove" => disconnect(&app, id()?, action == "remove").await?,
-        "refresh" => scheduler::schedule(&app, payload.as_str(), false, false)?,
+        "refresh" => scheduler::schedule(&app, payload.as_str(), Trigger::Manual)?,
         "openGithub" => app
             .opener()
             .open_url(
@@ -299,7 +309,8 @@ fn main() {
         .setup(|app| {
             let dir = app.path().app_local_data_dir()?;
             std::fs::create_dir_all(&dir)?;
-            let db = Db::open(&dir).map_err(std::io::Error::other)?;
+            let mut db = Db::open(&dir).map_err(std::io::Error::other)?;
+            db.settings.startup = window::startup_enabled();
             app.manage(Core {
                 dir,
                 db: Mutex::new(db),
@@ -318,7 +329,8 @@ fn main() {
             perform,
             read_view,
             history,
-            window::fit
+            window::fit,
+            window::drag_widget
         ])
         .on_window_event(|w, event| {
             let Some(c) = w.try_state::<Core>() else {

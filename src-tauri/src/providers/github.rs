@@ -124,7 +124,7 @@ pub async fn read(a: &Account, s: &Settings) -> Read<(String, Snapshot)> {
         .https_only(true)
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(10))
-        .user_agent("DevMonitor/0.1")
+        .user_agent(concat!("DevMonitor/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|_| Failure::Secure)?;
     let auth = token()?;
@@ -209,6 +209,9 @@ fn event(s: &mut Snapshot, r: &Value, d: &Value, action: String) {
     }
 }
 fn calendar(s: &mut Snapshot, v: &Value, today: Date) -> Read<()> {
+    // A one-year interval can overlap 54 Sunday-based calendar weeks,
+    // including a partial week on each side of a leap year.
+    const MAX_CALENDAR_DAYS: usize = 54 * 7;
     let mut dates = vec![];
     for w in list(&v["weeks"]) {
         for d in list(&w["contributionDays"]) {
@@ -238,7 +241,7 @@ fn calendar(s: &mut Snapshot, v: &Value, today: Date) -> Read<()> {
     }
     dates.sort_unstable();
     if dates.is_empty()
-        || dates.len() > 370
+        || dates.len() > MAX_CALENDAR_DAYS
         || dates.last().unwrap().0 != today
         || dates
             .windows(2)
@@ -296,6 +299,44 @@ fn calendar(s: &mut Snapshot, v: &Value, today: Date) -> Read<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn complete_calendar_with_boundary_weeks() {
+        let mut s = Snapshot::new(&Account::new("github", "sample"), "test");
+        let start = time::macros::date!(2025 - 12 - 28);
+        let weeks: Vec<_> = (0..53)
+            .map(|w| {
+                let days: Vec<_> = (0..7)
+                    .map(|d| {
+                        json!({
+                            "date":(start+Duration::days(w*7+d)).to_string(),
+                            "contributionCount":1,"contributionLevel":"FIRST_QUARTILE"
+                        })
+                    })
+                    .collect();
+                json!({"contributionDays":days})
+            })
+            .collect();
+        let today = time::macros::date!(2027 - 01 - 02);
+        let mut response = json!({"weeks":weeks});
+        calendar(&mut s, &response, today).unwrap();
+        assert_eq!(s.days.len(), 371);
+        assert_eq!(
+            s.metrics.iter().find(|m| m.kind == "Year").unwrap().value,
+            2
+        );
+        assert_eq!(
+            s.metrics.iter().find(|m| m.kind == "Streak").unwrap().value,
+            371
+        );
+        response["weeks"][0]["contributionDays"]
+            .as_array_mut()
+            .unwrap()
+            .remove(3);
+        assert!(matches!(
+            calendar(&mut s, &response, today),
+            Err(Failure::Invalid)
+        ));
+    }
     #[test]
     fn rate_headers() {
         let mut h = HeaderMap::new();

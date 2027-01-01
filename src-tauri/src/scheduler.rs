@@ -1,7 +1,7 @@
 use crate::{
     Core, changed,
     model::*,
-    providers::{Failure, Provider, Read},
+    providers::{Failure, Provider, Read, Trigger},
 };
 use tauri::{AppHandle, Manager};
 use tauri_plugin_notification::NotificationExt;
@@ -57,10 +57,15 @@ fn event(a: &Account, s: &Settings, snap: &Snapshot) -> Option<&'static str> {
 async fn timed<T>(duration: Duration, f: impl std::future::Future<Output = Read<T>>) -> Read<T> {
     timeout(duration, f).await.unwrap_or(Err(Failure::Timeout))
 }
-pub fn refresh(app: &AppHandle, target: Option<&str>, authorize: bool) {
-    let _ = schedule(app, target, authorize, false);
+pub fn refresh(app: &AppHandle) {
+    let _ = schedule(app, None, Trigger::Manual);
 }
-pub fn schedule(app: &AppHandle, target: Option<&str>, authorize: bool, auto: bool) -> Result<()> {
+pub fn schedule(app: &AppHandle, target: Option<&str>, trigger: Trigger) -> Result<()> {
+    let authorize = trigger.interactive();
+    let auto = trigger == Trigger::Automatic;
+    if authorize && target.is_none() {
+        return Err(INVALID);
+    }
     let core = app.state::<Core>();
     let mut jobs = core.jobs.lock().unwrap();
     let mut db = core.db.lock().unwrap();
@@ -104,6 +109,11 @@ pub fn schedule(app: &AppHandle, target: Option<&str>, authorize: bool, auto: bo
             return Err("Provider cooldown still active.");
         }
         let provider = Provider::get(&account.provider)?;
+        if trigger == Trigger::Brave
+            && (account.provider != "codex" || !account.identity.is_empty())
+        {
+            return Err("Use a new or unlinked Codex profile for Brave.");
+        }
         let a = account.clone();
         account.status = "Synchronizing".into();
         account.message = String::new();
@@ -132,7 +142,7 @@ pub fn schedule(app: &AppHandle, target: Option<&str>, authorize: bool, auto: bo
                 };
                 timed(
                     Duration::from_secs(seconds),
-                    provider.read(&h, &c.dir, &a, &config, authorize),
+                    provider.read(&h, &c.dir, &a, &config, trigger),
                 )
                 .await
             };
@@ -191,7 +201,10 @@ fn finish(app: &AppHandle, prior: &Account, authorize: bool, outcome: Read<(Stri
                     || authorize
                         && !matches!(
                             err,
-                            Failure::MissingCli | Failure::Secure | Failure::Timeout
+                            Failure::MissingCli
+                                | Failure::Secure
+                                | Failure::Timeout
+                                | Failure::Browser
                         ));
             a.failures = a.failures.saturating_add(1);
             a.next = now().saturating_add(backoff(a.failures, err));
@@ -242,7 +255,7 @@ pub fn start(app: AppHandle) {
             if c.slots.is_closed() {
                 break;
             }
-            let _ = schedule(&app, None, false, true);
+            let _ = schedule(&app, None, Trigger::Automatic);
             check += 1;
             if check % 12 == 0
                 && crate::window::main_window(&app)
@@ -257,6 +270,32 @@ pub fn start(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn transitions_are_scoped_to_bucket_and_period() {
+        let mut account = Account::new("codex", "sample");
+        let s = Settings::default();
+        let mut snap = Snapshot::new(&account, "unit test");
+        snap.metrics.push(Metric {
+            kind: "Remaining".into(),
+            unit: "%".into(),
+            period: "5h".into(),
+            value: 45,
+            reset: Some(snap.retrieved - 1),
+            bucket: "first".into(),
+        });
+        account.last = Some(snap.clone());
+        snap.metrics[0].value = 29;
+        assert_eq!(event(&account, &s, &snap), Some("Low"));
+        account.last = Some(snap.clone());
+        assert_eq!(event(&account, &s, &snap), None);
+        snap.metrics[0].value = 9;
+        assert_eq!(event(&account, &s, &snap), Some("Critical"));
+        snap.metrics[0].value = 100;
+        snap.metrics[0].reset = Some(snap.retrieved + 1200);
+        assert_eq!(event(&account, &s, &snap), Some("Reset"));
+        snap.metrics[0].bucket = "second".into();
+        assert_eq!(event(&account, &s, &snap), None);
+    }
     #[test]
     fn retries_and_alert_throttle() {
         assert_eq!(backoff(1, Failure::Timeout), 60);

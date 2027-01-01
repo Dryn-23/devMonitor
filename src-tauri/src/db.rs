@@ -242,6 +242,39 @@ fn validate(path: &Path) -> Result<Connection> {
 mod tests {
     use super::*;
     #[test]
+    fn history_is_bounded_in_order_and_excludes_activity() {
+        let path = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir(&path).unwrap();
+        let mut db = Db::open(&path).unwrap();
+        let a = Account::new("github", "Example");
+        db.accounts.push(a.clone());
+        db.persist(None).unwrap();
+        let mut s = Snapshot::new(&a, "unit test");
+        s.activity.push(Activity {
+            repo: "private-repo".into(),
+            action: "PR".into(),
+            date: "2026-12-30".into(),
+            private: true,
+        });
+        let base = now() - 120;
+        for n in 0..100 {
+            s.retrieved = base + n;
+            insert(&db.conn, &s).unwrap();
+        }
+        let history = db.history(&a.id).unwrap();
+        assert_eq!(history.len(), 96);
+        assert_eq!(history[0].retrieved, base + 4);
+        assert_eq!(history[95].retrieved, base + 99);
+        assert!(history.iter().all(|s| s.activity.is_empty()));
+        let out = db.export(&path).unwrap();
+        let raw = std::fs::read_to_string(out).unwrap();
+        assert!(!raw.contains("private-repo"));
+        assert_eq!(
+            serde_json::from_str::<Vec<Snapshot>>(&raw).unwrap().len(),
+            100
+        );
+    }
+    #[test]
     fn migration_retention_restore_and_isolation() {
         let path = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
         std::fs::create_dir(&path).unwrap();

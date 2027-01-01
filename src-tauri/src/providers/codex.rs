@@ -7,6 +7,30 @@ use tokio::{
 };
 use uuid::Uuid;
 
+// Do not accept executable paths or command-line switches from the webview.
+pub(super) fn brave_path() -> Option<PathBuf> {
+    ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"]
+        .into_iter()
+        .filter_map(env::var_os)
+        .map(|base| PathBuf::from(base).join(r"BraveSoftware\Brave-Browser\Application\brave.exe"))
+        .find(|p| p.is_absolute() && p.is_file())
+}
+fn checked_login_url(url: &str) -> Read<reqwest::Url> {
+    let parsed = reqwest::Url::parse(url).map_err(|_| Failure::Auth)?;
+    if parsed.scheme() != "https"
+        || parsed.host_str() != Some("auth.openai.com")
+        || parsed.port().is_some()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+    {
+        return Err(Failure::Auth);
+    }
+    Ok(parsed)
+}
+fn browser_login_needed(trigger: Trigger, unbound: bool, missing: bool) -> bool {
+    trigger.interactive() && (missing || unbound)
+}
+
 fn home(dir: &Path, id: &str) -> Read<PathBuf> {
     if Uuid::parse_str(id).is_err() || id.len() != 36 {
         return Err(Failure::Secure);
@@ -145,23 +169,37 @@ impl Server {
             return v.get("result").cloned().ok_or(Failure::Invalid);
         }
     }
-    async fn login(&mut self, app: &AppHandle) -> Read<()> {
+    async fn login(&mut self, app: &AppHandle, trigger: Trigger) -> Read<()> {
+        if !trigger.interactive() {
+            return Err(Failure::Auth);
+        }
         let start = self
             .rpc(3, "account/login/start", json!({"type":"chatgpt"}))
             .await?;
         let url = start["authUrl"].as_str().ok_or(Failure::Auth)?;
-        let parsed = reqwest::Url::parse(url).map_err(|_| Failure::Auth)?;
-        if parsed.scheme() != "https"
-            || parsed.host_str() != Some("auth.openai.com")
-            || parsed.port().is_some()
-            || !parsed.username().is_empty()
-            || !start["loginId"].is_string()
-        {
+        let parsed = checked_login_url(url)?;
+        if !start["loginId"].is_string() {
             return Err(Failure::Auth);
         }
-        app.opener()
-            .open_url(url, None::<&str>)
-            .map_err(|_| Failure::Auth)?;
+        if trigger == Trigger::Brave {
+            let exe = brave_path().ok_or(Failure::Browser)?;
+            // One URL as one argument, no shell. Never fall back to a different
+            // browser after the user picked Brave.
+            let mut browser = Command::new(exe)
+                .arg(parsed.as_str())
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .map_err(|_| Failure::Browser)?;
+            tauri::async_runtime::spawn(async move {
+                let _ = browser.wait().await;
+            });
+        } else {
+            app.opener()
+                .open_url(parsed.as_str(), None::<&str>)
+                .map_err(|_| Failure::Browser)?;
+        }
         loop {
             let v = self.next().await?;
             if v["method"] == "account/login/completed"
@@ -191,18 +229,20 @@ pub async fn read(
     app: &AppHandle,
     dir: &Path,
     a: &Account,
-    authorize: bool,
+    trigger: Trigger,
 ) -> Read<(String, Snapshot)> {
     let mut server = Server::open(dir, &a.id).await?;
     let mut acct = server
         .rpc(
             2,
             "account/read",
-            json!({"refreshToken":authorize&&!a.identity.is_empty()}),
+            json!({"refreshToken":trigger.interactive()&&!a.identity.is_empty()}),
         )
         .await?;
-    if authorize && acct["account"].is_null() {
-        server.login(app).await?;
+    // A cancelled or duplicate first login can leave a session in the
+    // unbound app-owned home. Explicit retries must open the chosen browser.
+    if browser_login_needed(trigger, a.identity.is_empty(), acct["account"].is_null()) {
+        server.login(app, trigger).await?;
         acct = server
             .rpc(4, "account/read", json!({"refreshToken":false}))
             .await?
@@ -294,6 +334,25 @@ fn normalize(a: &Account, limits: &Value, tokens: &Value) -> Read<Snapshot> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn interactive_retries_and_browser_boundaries() {
+        assert!(browser_login_needed(Trigger::Brave, true, false));
+        assert!(browser_login_needed(Trigger::SignIn, false, true));
+        assert!(!browser_login_needed(Trigger::Brave, false, false));
+        for trigger in [Trigger::Automatic, Trigger::Manual] {
+            assert!(!browser_login_needed(trigger, true, true));
+        }
+        assert!(checked_login_url("https://auth.openai.com/oauth/authorize?test=1").is_ok());
+        for address in [
+            "http://auth.openai.com",
+            "https://auth.openai.com.example.org",
+            "https://other@auth.openai.com",
+            "https://auth.openai.com:4000",
+            "file:///C:/",
+        ] {
+            assert!(checked_login_url(address).is_err());
+        }
+    }
     #[test]
     fn binds_stable_identity_without_email() {
         let one = json!({"userId":"user-one","account":{"type":"chatgpt","email":"never-export","workspaceName":"A"}});

@@ -1,10 +1,12 @@
-# DevMonitor 0.1
+# DevMonitor 0.1.1
 
 Drag the title bar to move the widget. The pin toggles always on top. Drag a border to resize. Turn off Fit height to content under General for manual height. The layout button cycles between standard, ultra and detailed modes. In ultra mode, click a name for details. Click the gear for settings.
 
 ## Accounts
 
-Personal and Secondary are shortcuts for creating profiles. Neither indicates a connection. Click one, choose a unique nickname and authorize in the system browser. Requires the official Windows x64 npm Codex CLI and permission to use the account. The first browser login may take up to three minutes. Each DevMonitor profile has a dedicated home. Do not put credentials or config files in these directories. Reconnect checks the profile's existing sign-in. If a different identity is needed, disconnect and create another profile. Multiple live sign-ins are unverified. The active Desktop account is never used as a fallback.
+To sign in using Brave, first open the Brave profile you want. In DevMonitor choose Settings → Accounts and select the unlinked profile, then **Sign in with Brave**. Alternatively use + Account, enter a new nickname and choose the Brave button. Check the account shown on OpenAI's own sign-in page before confirming. Leave the app open during sign-in. If the account is hidden, turn off Hidden in the profile's settings to display it. Windows' default browser remains unchanged. An already linked profile cannot be switched to a different identity. Create a separate profile for that account.
+
+Personal and Secondary are shortcuts for creating profiles. Neither indicates a connection. Click one, choose a unique nickname and authorize in the system browser. Requires the official Windows x64 npm Codex CLI and permission to use the account. The first browser login may take up to three minutes. Each DevMonitor profile has a dedicated home. Do not put credentials or config files in these directories. Reconnect checks the profile's existing sign-in. If a different identity is needed, disconnect and create another profile. Two independently signed-in profiles were observed refreshing on the test host with CLI 0.175.0. The active Desktop account is never used as a fallback.
 
 Windows Credential Manager handles GitHub. Create a fine-grained personal access token with only public read access in GitHub settings. Use a short expiration. In Settings → GitHub open Windows Credential Manager, select Windows Credentials and add a generic credential. Use DevMonitor/GitHub as the address, your GitHub login as username and the token as password. Never enter your GitHub account password. Click Connect. Disconnect deletes this dedicated credential. Revoke the token on GitHub to invalidate it. A changed target username clears the previous target's local dashboard and history and requires reconnection.
 

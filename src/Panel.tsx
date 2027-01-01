@@ -210,6 +210,9 @@ export function Panel({ v, now }: { v: View; now: number }) {
           {toggle("snap", "Snap to edges")}
           {choice("mode", "Layout", ["Standard", "Ultra", "Detailed"])}
           {choice("monitor", "Monitor", ["Primary", ...v.monitors])}
+          <button className="link" onClick={() => void run("resetWindow")}>
+            Restore default width and position
+          </button>
           {toggle("shortcut", "Ctrl + Alt + D to show and unlock")}
           <p>
             Click-through lasts until you show the widget from the tray or press
@@ -311,10 +314,28 @@ export function Panel({ v, now }: { v: View; now: number }) {
           </h3>
           <p>{cap?.reason}</p>
           <p>
-            Each profile uses a separate sign-in. Simultaneous accounts are
-            unverified. Use only an authorized account with guardian permission
-            where required.
+            Each profile uses a separate sign-in. Choose a different account for
+            each profile. Use only an authorized account with guardian
+            permission where required.
           </p>
+          {provider === "codex" && v.brave && (
+            <>
+              <button
+                className="action"
+                disabled={!name.trim() || !cap?.method}
+                onClick={async () => {
+                  if (await run("addBrave", { provider, name: name.trim() }))
+                    update("");
+                }}
+              >
+                Sign in with Brave
+              </button>
+              <small>
+                Open the desired Brave profile first. Check the account shown by
+                OpenAI before approving.
+              </small>
+            </>
+          )}
           <button
             className="action"
             disabled={!name.trim() || !cap?.method}
@@ -322,7 +343,7 @@ export function Panel({ v, now }: { v: View; now: number }) {
               if (await run("add", { provider, name: name.trim() })) update("");
             }}
           >
-            Create profile and sign in
+            Create profile using default browser
           </button>
         </>
       )}
@@ -355,6 +376,23 @@ export function Panel({ v, now }: { v: View; now: number }) {
             <small>{a?.last ? stamp(a.last.retrieved) : "No sync yet"}</small>
           </div>
           {a?.message && <p>{a.message}</p>}
+          {a?.provider === "codex" && !a.linked && v.brave && (
+            <>
+              <button
+                className="action"
+                disabled={status === "Synchronizing"}
+                onClick={() => void run("connectBrave", a.id)}
+              >
+                Sign in with Brave
+              </button>
+              <small>
+                Open the desired Brave profile first.{" "}
+                {a.hidden
+                  ? "Clear Hidden to show this card after signing in."
+                  : ""}
+              </small>
+            </>
+          )}
           {gh && (
             <>
               {!a?.enabled && (

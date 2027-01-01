@@ -20,6 +20,21 @@ pub fn monitors(w: &WebviewWindow) -> Vec<String> {
         .filter_map(|m| m.name().cloned())
         .collect()
 }
+pub fn startup_enabled() -> bool {
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey_with_flags(
+            r"Software\Microsoft\Windows\CurrentVersion\Run",
+            KEY_QUERY_VALUE,
+        )
+        .and_then(|k| k.get_value::<String, _>("DevMonitor"))
+        .is_ok_and(|s| {
+            s.trim_matches('"')
+                .eq_ignore_ascii_case(&exe.to_string_lossy())
+        })
+}
 fn startup(on: bool) -> Result<()> {
     let key = RegKey::predef(HKEY_CURRENT_USER)
         .open_subkey_with_flags(
@@ -197,6 +212,24 @@ pub fn settle(app: &AppHandle) {
     }
 }
 #[tauri::command]
+pub fn drag_widget(app: AppHandle, x: f64, y: f64) {
+    // Accept only a pointer offset in the title bar. The OS supplies the
+    // actual screen position, including on monitors with a negative origin.
+    if !(0.0..=720.0).contains(&x) || !(0.0..=32.0).contains(&y) {
+        return;
+    }
+    let w = main_window(&app);
+    if let (Ok(cursor), Ok(scale)) = (w.cursor_position(), w.scale_factor()) {
+        let pos = PhysicalPosition::new(
+            (cursor.x - x * scale).round() as i32,
+            (cursor.y - y * scale).round() as i32,
+        );
+        if w.outer_position().ok() != Some(pos) {
+            let _ = w.set_position(pos);
+        }
+    }
+}
+#[tauri::command]
 pub fn fit(app: AppHandle, height: u32) {
     if !app.state::<Core>().settings().fit {
         return;
@@ -260,7 +293,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
                     recover(app);
                     let _ = app.emit("settings", ());
                 }
-                "refresh" => crate::scheduler::refresh(app, None, false),
+                "refresh" => crate::scheduler::refresh(app),
                 "top" => {
                     let _ = settings(app, serde_json::json!({"top":!s.top}));
                 }

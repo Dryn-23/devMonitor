@@ -19,6 +19,21 @@ export default function App() {
   const { view: v, panel, notice, run, save, load, update } = useApp();
   const [now, tick] = useState(nowSec);
   const inside = useRef<HTMLDivElement>(null);
+  const drag = useRef<{
+    id: number;
+    x: number;
+    y: number;
+    frame: number;
+  } | null>(null);
+  function move(e: React.PointerEvent<HTMLElement>, final = false) {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    if (final) drag.current = null;
+    cancelAnimationFrame(d.frame);
+    const send = () => void invoke("drag_widget", { x: d.x, y: d.y });
+    if (final) send();
+    else d.frame = requestAnimationFrame(send);
+  }
   const s = v?.settings;
   useEffect(() => {
     const events = [
@@ -78,10 +93,32 @@ export default function App() {
           } as React.CSSProperties
         }
       >
-        <header data-tauri-drag-region>
+        <header
+          onPointerDown={(e) => {
+            if (
+              e.button !== 0 ||
+              !e.isPrimary ||
+              (e.target as Element).closest("button")
+            )
+              return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            drag.current = {
+              id: e.pointerId,
+              x: e.clientX,
+              y: e.clientY,
+              frame: 0,
+            };
+          }}
+          onPointerMove={(e) => move(e)}
+          onPointerUp={(e) => move(e, true)}
+          onLostPointerCapture={() => {
+            if (drag.current) cancelAnimationFrame(drag.current.frame);
+            drag.current = null;
+          }}
+        >
           <Activity className="logo" />
-          <strong data-tauri-drag-region>DevMonitor</strong>
-          <span data-tauri-drag-region className="grow h-full" />
+          <strong>DevMonitor</strong>
+          <span className="grow h-full" />
           <button
             title="Always on top"
             aria-pressed={s.top}

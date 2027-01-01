@@ -50,6 +50,7 @@ export interface Snapshot {
 }
 export interface Account {
   id: string;
+  linked: boolean;
   provider: Provider;
   name: string;
   pinned: boolean;
@@ -94,6 +95,7 @@ export interface Settings {
   shortcut: boolean;
 }
 export interface View {
+  brave: boolean;
   settings: Settings;
   accounts: Account[];
   providers: Capability[];

@@ -1,4 +1,6 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import { Panel } from "../src/Panel";
+import { useApp } from "../src/store";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { Card, Dashboard, Heatmap } from "../src/Dashboard";
 import {
@@ -20,21 +22,47 @@ const settings = {
   interval: 60,
   overrides: {},
 } as Settings;
-const a = {
+const a: Account = {
   id: "a",
+  linked: true,
+  pinned: false,
+  hidden: false,
+  collapsed: false,
+  message: "",
+  next: 0,
   name: "Alpha",
   provider: "codex",
   status: "Connected",
   enabled: true,
   last: {
+    activity: [],
+    days: [],
+    quality: "Measured",
+    source: "test",
+    provider: "codex",
+    account: "a",
     retrieved: 5,
     freshness: "Connected",
     metrics: [
-      { unit: "%", value: 0, period: "5h", reset: 400, bucket: "Core" },
-      { unit: "%", value: 42, period: "Weekly", bucket: "Core" },
+      {
+        kind: "Remaining",
+        unit: "%",
+        value: 0,
+        period: "5h",
+        reset: 400,
+        bucket: "Core",
+      },
+      {
+        kind: "Remaining",
+        unit: "%",
+        value: 42,
+        period: "Weekly",
+        reset: null,
+        bucket: "Core",
+      },
     ],
   },
-} as Account;
+};
 const view = {
   accounts: [a, { ...a, id: "b", name: "Beta" }],
   settings,
@@ -86,6 +114,53 @@ describe("data integrity", () => {
   });
 });
 describe("compact dashboard", () => {
+  it("routes new profiles to Brave only when explicitly selected", () => {
+    const previous = useApp.getState();
+    const run = vi.fn().mockResolvedValue(false);
+    useApp.setState({ panel: "add/Example", run });
+    const { unmount } = render(<Panel v={{ ...view, brave: true }} now={5} />);
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with Brave" }));
+    expect(run).toHaveBeenCalledWith("addBrave", {
+      provider: "codex",
+      name: "Example",
+    });
+    unmount();
+    useApp.setState(previous);
+  });
+  it("offers Brave retries only for unbound Codex identities", () => {
+    const previous = useApp.getState();
+    const run = vi.fn().mockResolvedValue(false);
+    useApp.setState({ panel: "detail/a", run });
+    const unbound = { ...a, linked: false, enabled: false, last: null };
+    const v = { ...view, settings: { ...settings, cache: false }, brave: true };
+    const { rerender, unmount } = render(
+      <Panel v={{ ...v, accounts: [unbound] }} now={5} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with Brave" }));
+    expect(run).toHaveBeenCalledWith("connectBrave", "a");
+    rerender(<Panel v={v} now={5} />);
+    expect(screen.queryByText("Sign in with Brave")).toBeNull();
+    unmount();
+    useApp.setState(previous);
+  });
+  it("never presents hidden profiles as new setup slots", () => {
+    render(
+      <Dashboard
+        v={{ ...view, accounts: [{ ...a, hidden: true }] }}
+        now={10}
+      />,
+    );
+    expect(screen.getByText(/Profiles hidden/)).toBeTruthy();
+    expect(screen.queryByText("Connect")).toBeNull();
+  });
+  it("keeps favorite profiles before other profiles within the filter", () => {
+    const favorites = {
+      ...view,
+      accounts: [a, { ...a, id: "b", pinned: true }],
+    };
+    expect(visible(favorites, "Codex").map((b) => b.id)).toEqual(["b", "a"]);
+    expect(visible(favorites, "Google")).toEqual([]);
+  });
   it("renders zero and never invents token data", () => {
     render(<Card a={a} s={settings} now={10} />);
     expect(screen.getAllByRole("meter")).toHaveLength(2);

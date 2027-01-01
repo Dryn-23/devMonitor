@@ -209,6 +209,7 @@ impl Account {
             o.remove(k);
         }
         v["last"] = json!(self.last);
+        v["linked"] = json!(!self.identity.is_empty());
         v
     }
 }
