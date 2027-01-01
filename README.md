@@ -35,11 +35,11 @@
 
 ![Settings, appearance, position and notifications in an isolated DevMonitor 0.3.0 session](docs/images/preview-030.gif)
 
-Captured in the portable preview with an empty profile. The extra space below shorter views keeps the frames aligned.
+The tour shows the settings in an isolated session with no connected accounts.
 
 </details>
 
-The dashboard and gallery show the earlier 0.2.0 layout. Hatched areas conceal private readings and a profile name.
+These screenshots come from a read-only build of DevMonitor 0.3.0. Hatched areas conceal private readings and a profile name.
 
 <table>
   <tr>
@@ -47,12 +47,12 @@ The dashboard and gallery show the earlier 0.2.0 layout. Hatched areas conceal p
     <td align="center" width="50%"><img src="docs/images/github-contributions.png" width="340" alt="Detail of the expanded GitHub section with daily contribution cells, yearly count and streak"></td>
   </tr>
   <tr>
-    <td align="center"><strong>Ultra</strong><br>One allowance per card and a single GitHub row. This capture measures 340 × 212 px.</td>
+    <td align="center"><strong>Ultra</strong><br>One allowance per card and a single GitHub row. This capture measures 340 × 167 px.</td>
     <td align="center"><strong>Contributions</strong><br>Expand the calendar and hover over a day to see its UTC date and count.</td>
   </tr>
   <tr>
     <td align="center" width="50%"><img src="docs/images/account-management.png" width="340" alt="Accounts panel with connection states, order controls and unavailable providers"></td>
-    <td align="center" width="50%"><img src="docs/images/appearance-settings.jpg" width="340" alt="Appearance settings for theme, opacity, text size, corner radius, density, animations and accent"></td>
+    <td align="center" width="50%"><img src="docs/images/appearance-settings.png" width="340" alt="Appearance settings for theme, opacity, text size, corner radius, density, animations and accent"></td>
   </tr>
   <tr>
     <td align="center"><strong>Accounts</strong><br>Manage connections, change the order or restore a hidden card.</td>
@@ -106,7 +106,12 @@ Both packages use the same local data and single-instance lock. Opening DevMonit
 <summary><strong>Window settings and click-through recovery</strong></summary>
 
 <p>Click the tray icon or press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>D</kbd> to bring the widget back and disable click-through. The shortcut must be enabled and registered. The tray menu also restores the default width, toggles Ultra and pauses or resumes sync.</p>
-<img src="docs/images/window-controls.jpg" width="340" alt="General preferences for startup, tray behavior, monitor selection, edge snapping and click-through recovery">
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="docs/images/general.png" width="340" alt="General preferences for startup, tray behavior and dashboard sizing"></td>
+    <td align="center" width="50%"><img src="docs/images/window-controls.png" width="340" alt="Position settings for monitor selection, edge snapping and click-through recovery"></td>
+  </tr>
+</table>
 </details>
 
 See the [user guide](docs/USER_GUIDE.md) and [authentication guide](docs/AUTHENTICATION.md) before changing an existing connection.
