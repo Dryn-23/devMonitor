@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
-for (const file of process.argv.slice(2)) {
+for (const file of process.argv.slice(2).filter(a=>a!=="--details")) {
   const frames = new Map(),
     groups = {},
     pids = new Map();
+  const lifetimes=new Map();
   let cores;
   for (const row of readFileSync(file, "utf8").trim().split(/\r?\n/).slice(1)) {
     const [time, n, pid, group, ws, priv, commit, ticks] = row.split(",");
@@ -15,6 +16,9 @@ for (const file of process.argv.slice(2)) {
       count: 0,
     };
     frames.set(+time, frame);
+    frame.cpu=(frame.cpu??0)+Number(ticks)/1e7;
+    const instance=lifetimes.get(pid)??{group,first:+time,sum:0,samples:0};
+    if(+ws>0 || +commit>0){instance.last=+time;instance.sum+=priv/2**20;instance.samples++;lifetimes.set(pid,instance)}
     const product = (groups[group] ??= {
       cpu: 0,
       private: 0,
@@ -41,6 +45,7 @@ for (const file of process.argv.slice(2)) {
     all = [...frames.values()],
     elapsed = (times.at(-1) - times[0]) / 1000;
   const fmt = (n) => +n.toFixed(3);
+  if(process.argv.includes("--details")) console.table([...lifetimes].map(([pid,v])=>({pid,group:v.group,firstMs:v.first,lastMs:v.last,meanMiB:fmt(v.sum/v.samples),peakMiB:fmt(pids.get(pid))})));
   const stats = (items) => {
     if (!items.length) return {};
     const data = { samples: items.length };
@@ -56,6 +61,7 @@ for (const file of process.argv.slice(2)) {
   };
   console.log(file, {
     cores,
+    peakMachineCPUPercent:fmt(all.reduce((peak,f,i)=>i?Math.max(peak,100000*f.cpu/cores/Math.max(1,times[i]-times[i-1])):peak,0)),
     elapsed,
     machineCPUPercent: +(
       (100 * Object.values(groups).reduce((s, p) => s + p.cpu, 0)) /

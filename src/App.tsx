@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
-import { animate } from "motion/mini";
+
 import {
   Activity,
   Settings,
@@ -59,7 +59,7 @@ export default function App() {
       listen("settings", () => update("Settings")),
     ];
     void Promise.all(events).then(() => {
-      if (!cancelled) void load();
+      if (!cancelled && !document.hidden) void load();
     });
     function key(e: KeyboardEvent) {
       if (e.key === "Escape") update("");
@@ -72,7 +72,13 @@ export default function App() {
     };
   }, [load, update, sync]);
   useEffect(() => {
-    if (!v) return;
+    if (!v) {
+      const onShow = () => {
+        if (!document.hidden) void load();
+      };
+      document.addEventListener("visibilitychange", onShow);
+      return () => document.removeEventListener("visibilitychange", onShow);
+    }
     let timer: ReturnType<typeof setTimeout>;
     function schedule() {
       clearTimeout(timer);
@@ -102,15 +108,14 @@ export default function App() {
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
     )
       return;
-    const transition = animate(
-      inside.current,
-      { opacity: [0.55, 1] },
-      { duration: 0.13 },
+    const transition = inside.current.animate(
+      [{ opacity: 0.55 }, { opacity: 1 }],
+      { duration: Math.min(s.speed ?? 130, 160) },
     );
     return () => {
       transition.cancel();
     };
-  }, [panel, s?.animate]);
+  }, [panel, s?.animate, s?.speed]);
   useEffect(() => {
     if (!s?.fit || !inside.current || typeof ResizeObserver === "undefined")
       return;

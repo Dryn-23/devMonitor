@@ -32,6 +32,7 @@ struct Core {
     wake: tokio::sync::Notify,
     login: tokio::sync::Mutex<()>,
     shortcut: AtomicBool,
+    hidden: AtomicBool,
     through: AtomicBool,
     moved: AtomicU64,
 }
@@ -344,6 +345,7 @@ fn main() {
             let mut db = Db::open(&dir).map_err(std::io::Error::other)?;
             db.settings.startup = window::startup_enabled();
             app.manage(Core {
+                hidden: AtomicBool::new(db.settings.minimized),
                 dir,
                 db: Mutex::new(db),
                 jobs: Mutex::new(HashMap::new()),

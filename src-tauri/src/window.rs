@@ -92,6 +92,7 @@ fn memory_target(w: &WebviewWindow, idle: bool) {
 pub fn hide(app: &AppHandle) -> Result<()> {
     let w = main_window(app);
     w.hide().map_err(|_| WIN)?;
+    app.state::<Core>().hidden.store(true, Ordering::Relaxed);
     memory_target(&w, true);
     Ok(())
 }
@@ -99,6 +100,7 @@ pub fn recover(app: &AppHandle) {
     let w = main_window(app);
     let _ = w.set_ignore_cursor_events(false);
     let c = app.state::<Core>();
+    c.hidden.store(false, Ordering::Relaxed);
     c.through.store(false, Ordering::Relaxed);
     memory_target(&w, false);
     let _ = w.show();

@@ -12,6 +12,9 @@ use tauri::Manager;
 #[derive(Default)]
 pub struct Sessions(Mutex<HashMap<String, (Server, Instant)>>);
 impl Sessions {
+    pub fn contains(&self, id: &str) -> bool {
+        self.0.lock().unwrap().contains_key(id)
+    }
     pub fn clear(&self) {
         self.0.lock().unwrap().clear()
     }

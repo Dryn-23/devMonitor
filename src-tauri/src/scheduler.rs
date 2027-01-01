@@ -165,7 +165,11 @@ pub fn schedule(app: &AppHandle, target: Option<&str>, trigger: Trigger) -> Resu
             // Serialize ordinary CLI reads before taking a shared slot. Login
             // and GitHub remain independent of the queue and of its timeouts.
             let _reader = if !authorize && a.provider == "codex" {
-                Some(c.reads.lock().await)
+                let guard = c.reads.lock().await;
+                if auto && !c.sessions.contains(&a.id) {
+                    tokio::time::sleep(Duration::from_millis(350)).await;
+                }
+                Some(guard)
             } else {
                 None
             };
@@ -197,7 +201,7 @@ pub fn schedule(app: &AppHandle, target: Option<&str>, trigger: Trigger) -> Resu
         started.push(account.id.clone());
     }
     drop(db);
-    if !started.is_empty() {
+    if !started.is_empty() && !core.hidden.load(std::sync::atomic::Ordering::Relaxed) {
         // Hold the jobs lock through dispatch so fast completions can't overtake it.
         let _ = app.emit("sync-start", started);
     }
@@ -239,9 +243,10 @@ fn finish(app: &AppHandle, prior: &Account, authorize: bool, outcome: Read<(Stri
         notice = None;
         a.message = DB.into()
     }
-    let view = db.account(&prior.id).map(Account::view);
+    let view = (!core.hidden.load(std::sync::atomic::Ordering::Relaxed))
+        .then(|| db.account(&prior.id).map(Account::view));
     drop(db);
-    if let Ok(v) = view {
+    if let Some(Ok(v)) = view {
         let _ = app.emit("sync-done", v);
     }
     drop(jobs);
@@ -343,6 +348,8 @@ fn next_due(auto: bool, accounts: &[Account], at: i64) -> u64 {
 pub fn start(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let mut last = std::time::Instant::now();
+        // Keep cold CLI startup out of the first WebView initialization burst.
+        tokio::time::sleep(Duration::from_millis(900)).await;
         while let Some(c) = app.try_state::<Core>() {
             if c.slots.is_closed() {
                 break;
