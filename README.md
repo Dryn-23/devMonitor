@@ -87,7 +87,7 @@ Missing values stay unavailable. A real zero is shown as zero. Lifetime token co
 
 **Requirements** · Windows x64 with the Microsoft Edge WebView2 Runtime. The preview was verified on Windows 11 build 26300. Earlier Windows versions have not been verified. Codex monitoring also needs the official Windows x64 npm installation of the Codex CLI. The tested version was 0.175.0.
 
-Choose a package from [Releases](https://github.com/Dryn-23/devMonitor/releases/tag/v0.3.0) or [build it locally](#development). In PowerShell use `Get-FileHash -Algorithm SHA256 .\\DevMonitor_0.3.0_x64-setup.exe` and compare the result with `SHA256SUMS.txt`.
+Choose a package from [Releases](https://github.com/Dryn-23/devMonitor/releases/tag/v0.3.0) or [build it locally](#development). In PowerShell use `Get-FileHash -Algorithm SHA256 .\DevMonitor_0.3.0_x64-setup.exe` and compare the result with `SHA256SUMS.txt`.
 
 | Package | How to run |
 | --- | --- |
@@ -113,7 +113,7 @@ See the [user guide](docs/USER_GUIDE.md) and [authentication guide](docs/AUTHENT
 
 ## Performance
 
-The 0.3.0 preview averaged **0.080% CPU, 97.20 MiB private resident and 336.76 MiB summed working sets** in a 130-second run after startup. The fresh 0.2.0 comparison averaged 0.113%, 90.14 MiB and 298.13 MiB. Cold startup reached **1,160.48 MiB** in 0.3.0. Staggered reads kept the two cold launches apart. One external CLI still occupied over 1 GiB briefly. See [the updated measurements](docs/PERFORMANCE_REPORT.md) for the later run and limits on comparisons.
+The 0.3.0 preview averaged **0.080% CPU, 97.20 MiB private resident and 336.76 MiB summed working sets** in a 130-second run after startup. A second 130-second run after about 17 minutes averaged **0.083% CPU, 91.64 MiB private and 302.42 MiB summed**. The fresh 0.2.0 comparison averaged 0.113%, 90.14 MiB and 298.13 MiB. Cold startup reached **1,160.48 MiB** in 0.3.0 and a second launch reached **1,178.12 MiB**. Staggered reads kept the two cold launches apart. One external CLI still occupied over 1 GiB briefly. See [the updated measurements](docs/PERFORMANCE_REPORT.md) for the later run and limits on comparisons.
 
 In a matched pair of warm runs, **average private resident memory fell 51.5%**, from 149.18 to 72.33 MiB. Version 0.2.0 reuses up to two isolated Codex processes for frequent checks, asks inactive WebView2 instances to reduce memory use and updates only the changed account after a refresh.
 

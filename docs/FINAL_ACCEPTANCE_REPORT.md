@@ -1,4 +1,42 @@
-# DevMonitor 0.2.0 acceptance
+# DevMonitor 0.3.0 acceptance
+
+**Unsigned Windows x64 preview.** Installed over 0.2.0 and running. Both independently bound Codex accounts and GitHub refreshed. The 524-record backup prefix matched exactly after restart, with 593 rows at the recorded verification point. No default-browser or Codex Desktop changes. Licensing remains undecided.
+
+| Requirement | Status | Evidence |
+| --- | --- | --- |
+| Local regression | PASS | 43 retained and 14 added, 57 passed. Windows build, lint and release Clippy passed. |
+| Upgrade and portable package | PASS | NSIS exit 0, application version 0.3.0, intact database. Separate ZIP launch with temporary data and credential actions blocked. |
+| Cards and customization | PASS | Two per row at 340 px, edit mode, independent display settings, saved layout tests, Ultra 340 × 164, theme controls. |
+| Analytics | PASS | Date ranges, comparisons, interval-aware account deltas, quota and reset history, matching CSV/JSON. Missing data stays unavailable. No model, input, output, cache or local session breakdown. |
+| GitHub and provider restrictions | PASS | Existing GraphQL calendar and activity permissions retained. Claude and Antigravity unavailable. |
+| Alert logic | PASS | Crossing, quiet time, cooldown and stale suppression tests. Native test request recorded in isolated mode. |
+| Windows controls | PASS | App-only restart, tray hide and recovery, temporary click-through and shortcut, opacity, original layout restored. |
+| CPU | PASS | Latest 130-second visible run averaged 0.08326% with background refreshes. |
+| Memory targets | FAIL | 91.64 MiB private and 302.42 MiB summed in later run. Cold start exceeded 1 GiB. |
+| OS restart and physical sleep | BLOCKED | App-only test authorization. |
+| Tray menu screenshot | BLOCKED | Tray menu inaccessible to the capture interface. Twenty actual captures saved locally, including isolated settings views. |
+| Multi-display, real network transitions and long soak | NOT TESTED | See the test report for simulation scope and other outstanding checks. |
+| Signing, automated installation and MSI | NOT TESTED | Unsigned NSIS and ZIP only. Public metadata checks are optional. Manual installation. |
+
+## Artifacts
+
+The [v0.3.0 prerelease](https://github.com/Dryn-23/devMonitor/releases/tag/v0.3.0) is intended to carry only the installer, ZIP and SHA256SUMS.txt. Local source is under `C:\Code\desktop\DevMonitor`. The versioned `artifacts\0.3.0` directory contains checksums, binaries, local screenshots and process CSVs. Live profile captures, exports and database backups are excluded from Git and release assets.
+
+| SHA-256 | File |
+| --- | --- |
+| `7AB9A2561ED13688ED35C816536B37291059DF800B91DDA0A81E8053EDF2BCFE` | DevMonitor_0.3.0_x64-setup.exe |
+| `7D6A6757E8A935356CC916D8FBB405C9A8E1BA0F002D4ECD758819595FD4FC99` | DevMonitor_0.3.0_x64-portable.zip |
+
+Verified source and package checkpoint `d7ae6fa0aae61155a7dea783d130a0b1ff54ea73` · Package DevMonitor 0.3.0 unsigned preview with verified portable settings demo. The release tag includes the final documentation. Resolve it with `git rev-parse 'v0.3.0^{commit}'`.
+
+See [the full regression results](TEST_REPORT.md), [measurements including 0.1.1 and 0.2.0](PERFORMANCE_REPORT.md) and [known limitations](KNOWN_LIMITATIONS.md).
+
+---
+
+## Historical 0.2.0 record
+
+The following reports are archived verbatim. Publication statements in them refer only to those earlier checkpoints.
+
 
 **Unsigned Windows preview, installed and running.** The target of 150 MB across the whole process tree remains open. Personal, Project and Dryn-23 continued syncing without another sign-in. All earlier history records and account settings were preserved. No remote push was made.
 

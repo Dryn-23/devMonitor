@@ -1,4 +1,44 @@
-# DevMonitor 0.2.0 · Windows performance
+# DevMonitor 0.3.0 · Windows process measurements
+
+## Readout
+
+**FAIL** on cold peak and the historical memory targets. **PASS** on mean idle CPU below 1%. Both warmed runs had two resident Codex children. The later sample averaged 91.64 MiB private, close to the live 0.2.0 comparison of 90.14 MiB. No claim of a steady private-memory reduction. Application age, WebView caches, foreground activity and system memory pressure can change these numbers. A pair of short windows cannot establish a leak or guarantee its absence.
+
+| Run | Seconds | CPU mean / peak % | Private mean / peak MiB | Commit mean / peak MiB | Summed WS mean / peak MiB | Peak processes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.2.0 live, steady |130.064|0.11338 / 5.744|90.138 / 97.621|262.396 / 268.320|298.129 / 311.750|11|
+| 0.3.0 first steady |130.093|0.07957 / 4.050|97.198 / 110.270|252.568 / 270.563|336.762 / 387.188|12|
+| 0.3.0 later steady |130.194|0.08326 / 3.136|91.638 / 95.281|270.571 / 274.547|302.421 / 307.680|11|
+| 0.3.0 manual refresh, analytics open/close, exports |104.992|0.55436 / 8.138|100.980 / 112.605|274.735 / 291.332|336.153 / 362.027|11|
+| 0.3.0 hidden in tray |90.095|0.02818 / 1.776|70.194 / 102.160|267.267 / 272.313|257.309 / 344.773|11|
+
+Windows x64, 16 logical processors, native process-tree snapshot interval requested at 200 ms. The visible comparison used the saved Detailed layout, 340 px width, 125% text, 32-week expanded calendar, two enabled Codex profiles and GitHub. The live baseline and the two new samples contain 601, 599 and 600 frames. The samples use the same counter collection and settings with different process ages. No synthetic traffic. The later interval overlapped development checks outside the measured process tree. The interaction sample includes several operations and cannot isolate their individual costs. CPU peaks are sample deltas across the entire machine's capacity. Working sets count shared pages in each process. Private resident pages exclude shared pages and commit includes memory outside RAM. Brief processes between frames can escape detection.
+
+## Startup and attribution
+
+| Run | Seconds | CPU mean / peak % | Private mean / peak MiB | Commit mean / peak MiB | Summed WS mean / peak MiB | Peak processes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.2.0 archived startup |90.159|0.61848 / 20.606|118.348 / 1155.098|255.295 / 1255.707|354.535 / 1525.488|11|
+| 0.3.0 installed startup |90.140|0.96855 / 22.817|133.066 / 1160.477|285.596 / 1258.590|383.866 / 1467.672|11|
+| 0.3.0 app restart |90.074|0.45102 / 13.439|126.267 / 1178.117|281.656 / 1285.102|361.312 / 1532.109|11|
+
+These are process launches, with warm OS caches possible. Provider deadlines differ between launches. The first installed capture began 31 ms after launch with Start minimized enabled. A WebView2 browser appeared by 240 ms and the renderer by 454 ms. Two Codex servers appeared at 1.972 s and 6.084 s and remained for the rest of the 90 s capture. Their individual private peaks were 1027.961 and 515.527 MiB. The first dominated the total. Startup scheduling separates the launches but does not control allocations inside the official CLI. No credentials were merged and there was no interactive authentication. The exact handshake and first paint durations were not instrumented. No large history query runs on startup. The main JS chunk went from 261,145 to 248,133 bytes. Settings and analytics add 17,757 and 6,652 bytes only when opened.
+
+| Mean private MiB | Live 0.2.0 | First steady 0.3.0 |
+| --- | ---: | ---: |
+| Rust host | 5.536 | 6.738 |
+| WebView2 browser | 14.440 | 17.434 |
+| GPU | 16.211 | 17.544 |
+| Renderer | 26.879 | 15.524 |
+| Two utilities | 2.560 | 4.427 |
+| Crash handler | 1.154 | 1.836 |
+| Codex pair | 22.635 | 32.163 |
+| Other children | 0.722 | 1.510 |
+
+All persistent child roles lasted through the steady capture. One additional WebView2 process was sampled from 28.992 to 29.209 s. Its specific role was not separately confirmed. The later steady run averaged 5.990 MiB in the host, 54.212 in WebView2 and 30.455 in Codex. Only descendants of the DevMonitor PID were counted. See `scripts/tree.ps1` and `node scripts/summary.mjs --details <csv>`. Raw local CSVs stay outside Git.
+
+## Earlier matched 0.1.1 and 0.2.0 comparison
+
 
 ## Result
 

@@ -1,6 +1,23 @@
-# 0.3.0 Windows verification plan
+# DevMonitor 0.3.0 regression report
 
 Windows reboot and physical suspend are blocked by the selected test scope. Do not interrupt the machine. App-only checks use a clean exit, per-user upgrade and reopening via the single-instance path. Compare the ordered history through the backup cutoff, account bindings, original settings, foreground visibility, overdue reads and process ownership. The portable test uses an empty devmonitor.preview marker beside an isolated extraction. It selects a fresh temporary data directory, blocks credential and startup changes, and suppresses the scheduler. Normal portable execution shares per-user data.
+
+## Preview regression checkpoint
+
+All 43 original checks retained. The expanded run passed 27 frontend and 30 native tests, including both isolated CLI checks. Additions cover deliberate editing, independent preferences, calendar visibility, gaps, counter drops, conflicts, rate gating, reset confirmation after stale readings, paginated account isolation, CSV escaping, DPI geometry, style validation, quiet hours, history cleanup, blocked provider creation and update tags. ESLint, TypeScript and release Clippy with warnings denied passed. RustSec advisory RUSTSEC-2026-0752 was resolved for both lockfile versions. Three unmaintained non-Windows dependency warnings remain. npm audit found zero vulnerabilities.
+
+## Installed preview verification
+
+- **PASS** Local release run with 27 frontend tests and 30 Rust tests. No failures or ignored tests when run with `--include-ignored`. The optional CLI tests are omitted from hosted CI. Prettier, rustfmt, ESLint, Clippy and production build passed.
+- **PASS** Verified SQLite backups at 466 and 524 records. Per-user NSIS update from 0.2.0 exited 0. The database file hash was identical before and after installation. Metadata and installed file report 0.3.0. The installed executable and ZIP executable differ in exactly three bytes, NSS versus UNK, corresponding to Tauri's NSIS bundle marker.
+- **PASS** Personal, Project and GitHub refreshed after an app-only restart. All 524 records through the second backup cutoff matched in order. At the final recorded check there were 593 history rows, same original account binding digest, no changed original settings, integrity OK and one widget process. None of the prior eleven PIDs survived as earlier app processes. An additional disabled, hidden profile stayed unlinked.
+- **PASS** Manual refresh displayed cached readings during synchronization and returned to live data. Settings, card actions, card editing, calendar collapse/reopen, Ultra, Light, OLED, original Dark and filtered analytics were exercised. CSV and JSON each contained 720 rows from one account. All 12 fields matched after normalizing text and empty fields. Confirmed no identity or conversation fields in the schema. Exports remain local.
+- **PASS** Tray hide, single-instance recovery, unlocking click-through via Ctrl+Alt+D, then clicking Done. Ultra measured 340 × 164 with the saved 125% text preference. Dashboard returned to 340 × 436 in Detailed mode. Application stayed up for about 24 minutes before the deliberate restart. Startup and regular intervals were sampled separately.
+- **PASS** The isolated ZIP ran by exact executable path, used its own temporary database, changed opacity from 100% to 80% and back, and logged a test notification request. The live database hash did not change. The application-ID launcher initially selected the installed executable, so that first launch was excluded from the ZIP test.
+- **BLOCKED** Physical Windows restart and suspend were excluded by user choice. The automation surface did not expose the notification-area menu for a screenshot.
+- **NOT TESTED** Physical network loss, Wi-Fi transitions, monitor removal, mixed-DPI changes, hardware resolution changes, real system notification delivery, destructive uninstall/reinstall, fresh browser authorization, multi-day operation and actual native Mica rendering. Offline recovery, clock jumps and a full day of stored samples were simulated.
+
+---
 
 # DevMonitor 0.2.0 regression report
 
@@ -88,7 +105,3 @@ The setup screenshots below use the default theme. A capture of the live dashboa
 | NOT TESTED | Live PR event | No pull-request entry was present in the sampled feed. There was no independent subscription dashboard comparison for the Codex readings. |
 
 The browser and calendar regression tests include rejection of off-origin URLs, prevention of unattended sign-in, an explicit Brave retry, and 371 continuous days with rejection of a missing date. The final suite passed 13 UI and 16 Rust checks.
-
-## Preview regression checkpoint
-
-All 43 original checks retained. The expanded run passed 27 frontend and 30 native tests, including both isolated CLI checks. Additions cover deliberate editing, independent preferences, calendar visibility, gaps, counter drops, conflicts, rate gating, reset confirmation after stale readings, paginated account isolation, CSV escaping, DPI geometry, style validation, quiet hours, history cleanup, blocked provider creation and update tags. ESLint, TypeScript and release Clippy with warnings denied passed. RustSec advisory RUSTSEC-2026-0752 was resolved for both lockfile versions. Three unmaintained non-Windows dependency warnings remain. npm audit found zero vulnerabilities.
